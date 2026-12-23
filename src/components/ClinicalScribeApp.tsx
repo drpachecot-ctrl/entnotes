@@ -778,32 +778,6 @@ export function ClinicalScribeApp() {
                   </span>
                 )}
               </button>
-
-              {/* Execution Mode toggle */}
-              <div className="hidden sm:inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs">
-                <button
-                  type="button"
-                  onClick={() => setMode("demo")}
-                  className={`px-2 py-1 rounded-md font-medium transition ${
-                    mode === "demo"
-                      ? "bg-white text-amber-700 shadow-sm"
-                      : "text-slate-500 hover:text-slate-700"
-                  }`}
-                >
-                  Demo
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMode("aws")}
-                  className={`px-2 py-1 rounded-md font-medium transition ${
-                    mode === "aws"
-                      ? "bg-white text-emerald-700 shadow-sm"
-                      : "text-slate-500 hover:text-slate-700"
-                  }`}
-                >
-                  AWS Live
-                </button>
-              </div>
             </div>
 
             <AudioRecorderBar
