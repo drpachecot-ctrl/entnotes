@@ -21,6 +21,7 @@ interface AnalyzeRequestBody {
   language?: ConsultationLanguage;
   templateId?: NoteTemplateId;
   mode?: ExecutionMode;
+  useComprehendMedical?: boolean;
   includeOntologies?: boolean;
   detectPhi?: boolean;
   customInstructions?: string;
@@ -75,13 +76,31 @@ export async function POST(request: Request) {
     const telemetry: PipelineStepTelemetry[] = [];
     const warnings: string[] = [];
 
+    const useComprehendMedical = body.useComprehendMedical !== false;
     const textForComprehendSource = contextNotes
       ? `HISTORIA PREVIA:\n${contextNotes}\n\nCONSULTA ACTUAL:\n${transcript}`
       : transcript;
 
-    let comprehend;
+    let comprehend: AnalysisResponse["comprehend"] = {
+      sourceLanguage: language,
+      translatedTextEn: "",
+      entities: [],
+      icd10: [],
+      rxNorm: [],
+      snomedCt: [],
+      phi: [],
+    };
     let comprehendLive = false;
 
+    if (!useComprehendMedical) {
+      telemetry.push({
+        step: "comprehend_medical",
+        service: "Comprehend Medical (desactivado)",
+        status: "skipped",
+        durationMs: 0,
+        detail: "Modo rápido solo Amazon Bedrock",
+      });
+    } else {
     const t0 = Date.now();
     try {
       const englishText = await translateSpanishToEnglish(
@@ -154,6 +173,7 @@ export async function POST(request: Request) {
       warnings.push(
         "Amazon Bedrock está corriendo EN VIVO en tu cuenta AWS. Amazon Translate y Comprehend Medical aún muestran la política SCP pendiente del cambio a Paid Plan; se usó el extractor ORL local de respaldo y se activarán solos cuando AWS termine de liberar la cuenta."
       );
+    }
     }
 
     const t2 = Date.now();

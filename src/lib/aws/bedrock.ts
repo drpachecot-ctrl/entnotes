@@ -120,8 +120,11 @@ ${
 }--- TRANSCRIPCIÓN DE LA CONSULTA DE HOY ---
 ${params.transcript}
 
---- ENTIDADES Y CÓDIGOS DE AMAZON COMPREHEND MEDICAL ---
-${JSON.stringify(entitySummary, null, 2)}
+${
+  params.comprehend.entities.length > 0
+    ? `--- ENTIDADES Y CÓDIGOS DE AMAZON COMPREHEND MEDICAL ---\n${JSON.stringify(entitySummary, null, 2)}`
+    : `--- MODO RÁPIDO (SIN COMPREHEND MEDICAL) ---\nRedacta la nota clínica directamente a partir de la transcripción y la Historia Previa, sin inventar códigos ICD-10 ni datos que no estén presentes.`
+}
 
 Devuelve solo el JSON.`;
 

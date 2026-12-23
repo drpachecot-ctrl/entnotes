@@ -45,6 +45,7 @@ import { AwsSetupModal } from "./AwsSetupModal";
 import { ScalesRepositoryView } from "./ScalesRepositoryView";
 
 const STORAGE_KEY = "clinica_scribe_orl_v2";
+const COMPREHEND_PREF_KEY = "entnotes_use_comprehend_v1";
 
 function createBlankConsultation(): ConsultationRecord {
   const now = new Date().toISOString();
@@ -125,6 +126,7 @@ export function ClinicalScribeApp() {
 
   const [awsStatus, setAwsStatus] = useState<AwsStatusResponse | null>(null);
   const [mode, setMode] = useState<ExecutionMode>("auto");
+  const [useComprehendMedical, setUseComprehendMedical] = useState<boolean>(false);
   const [setupModalOpen, setSetupModalOpen] = useState(false);
 
   // Cloud sync & Auth states
@@ -176,6 +178,10 @@ export function ClinicalScribeApp() {
           setConsultations(localRecords);
           setActiveId(localRecords[0].id);
         }
+      }
+      const savedPref = localStorage.getItem(COMPREHEND_PREF_KEY);
+      if (savedPref === "true") {
+        setUseComprehendMedical(true);
       }
     } catch {
       // ignore storage errors
@@ -437,8 +443,9 @@ export function ClinicalScribeApp() {
           language: "es",
           templateId: targetTemplate,
           mode,
-          includeOntologies: true,
-          detectPhi: true,
+          useComprehendMedical,
+          includeOntologies: useComprehendMedical,
+          detectPhi: useComprehendMedical,
           customInstructions,
         }),
       });
@@ -1052,6 +1059,45 @@ export function ClinicalScribeApp() {
                   </div>
                 )}
 
+                {/* Interruptor Comprehend Medical */}
+                <div className="flex items-center justify-between gap-2 px-1">
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
+                      <BrainCircuit className="w-3.5 h-3.5 text-teal-700 shrink-0" />
+                      <span>Comprehend Medical</span>
+                    </div>
+                    <p className="text-[11px] text-slate-500 truncate">
+                      {useComprehendMedical
+                        ? "Activo: extrae códigos ICD-10, RxNorm, SNOMED y PHI"
+                        : "Modo rápido: solo Bedrock (sin costo extra de codificación)"}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={useComprehendMedical}
+                    onClick={() => {
+                      const next = !useComprehendMedical;
+                      setUseComprehendMedical(next);
+                      try {
+                        localStorage.setItem(COMPREHEND_PREF_KEY, String(next));
+                      } catch {
+                        // ignore
+                      }
+                    }}
+                    className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none ${
+                      useComprehendMedical ? "bg-teal-700" : "bg-slate-300"
+                    }`}
+                    title="Activar o desactivar Amazon Comprehend Medical"
+                  >
+                    <span
+                      className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow transition duration-200 ${
+                        useComprehendMedical ? "translate-x-4" : "translate-x-0"
+                      }`}
+                    />
+                  </button>
+                </div>
+
                 <button
                   type="button"
                   onClick={() => handleAnalyze()}
@@ -1061,12 +1107,16 @@ export function ClinicalScribeApp() {
                   {isAnalyzing ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin" />
-                      Analizando con Comprehend Medical...
+                      {useComprehendMedical
+                        ? "Analizando con Comprehend Medical..."
+                        : "Generando nota ORL..."}
                     </>
                   ) : (
                     <>
                       <Sparkles className="w-4 h-4" />
-                      Analizar y Generar Nota
+                      {useComprehendMedical
+                        ? "Analizar con Comprehend y Generar Nota"
+                        : "Generar Nota Clínica"}
                     </>
                   )}
                 </button>
