@@ -64,9 +64,30 @@ function createBlankConsultation(): ConsultationRecord {
   };
 }
 
+function normalizeConsultation(raw: Partial<ConsultationRecord>): ConsultationRecord {
+  const fallback = createBlankConsultation();
+  return {
+    ...fallback,
+    ...raw,
+    id: raw.id || fallback.id,
+    patientLabel: typeof raw.patientLabel === "string" ? raw.patientLabel : fallback.patientLabel,
+    specialty: typeof raw.specialty === "string" ? raw.specialty : DEFAULT_SPECIALTY,
+    language: raw.language === "en" ? "en" : "es",
+    templateId: raw.templateId || "orl_general",
+    createdAt: raw.createdAt || fallback.createdAt,
+    updatedAt: raw.updatedAt || fallback.updatedAt,
+    durationSeconds: typeof raw.durationSeconds === "number" ? raw.durationSeconds : 0,
+    transcript: typeof raw.transcript === "string" ? raw.transcript : "",
+    contextNotes: typeof raw.contextNotes === "string" ? raw.contextNotes : "",
+    analysis: raw.analysis && raw.analysis.note && raw.analysis.comprehend ? raw.analysis : null,
+    chatHistory: Array.isArray(raw.chatHistory) ? raw.chatHistory : [],
+    completedScales: Array.isArray(raw.completedScales) ? raw.completedScales : [],
+  };
+}
+
 function createInitialConsultations(): ConsultationRecord[] {
   const first = SAMPLE_CONSULTATIONS[0];
-  const now = new Date().toISOString();
+  const staticIso = "2026-01-01T12:00:00.000Z";
   return [
     {
       id: "cons-orl-welcome",
@@ -74,13 +95,14 @@ function createInitialConsultations(): ConsultationRecord[] {
       specialty: DEFAULT_SPECIALTY,
       language: "es",
       templateId: first.templateId,
-      createdAt: now,
-      updatedAt: now,
+      createdAt: staticIso,
+      updatedAt: staticIso,
       durationSeconds: first.durationSeconds,
       transcript: first.transcript,
       contextNotes: first.contextNotes,
       analysis: null,
       chatHistory: [],
+      completedScales: [],
     },
   ];
 }
@@ -148,11 +170,11 @@ export function ClinicalScribeApp() {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
-        const parsed = JSON.parse(saved) as ConsultationRecord[];
+        const parsed = JSON.parse(saved) as Partial<ConsultationRecord>[];
         if (Array.isArray(parsed) && parsed.length > 0) {
-          localRecords = parsed;
-          setConsultations(parsed);
-          setActiveId(parsed[0].id);
+          localRecords = parsed.map(normalizeConsultation);
+          setConsultations(localRecords);
+          setActiveId(localRecords[0].id);
         }
       }
     } catch {
@@ -179,7 +201,9 @@ export function ClinicalScribeApp() {
             return;
           }
           setSyncState("synced");
-          const cloudList = data.consultations ?? [];
+          const cloudList = Array.isArray(data.consultations)
+            ? data.consultations.map(normalizeConsultation)
+            : [];
           if (cloudList.length > 0) {
             // Combinar por id tomando la versión más reciente
             const map = new Map<string, ConsultationRecord>();
@@ -221,10 +245,12 @@ export function ClinicalScribeApp() {
   // Fetch AWS status & Auth session
   useEffect(() => {
     fetch("/api/status")
-      .then((res) => res.json())
-      .then((data: AwsStatusResponse) => {
-        setAwsStatus(data);
-        setMode(data.configured ? "aws" : "demo");
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: AwsStatusResponse | null) => {
+        if (data && data.services) {
+          setAwsStatus(data);
+          setMode(data.configured ? "aws" : "demo");
+        }
       })
       .catch(() => {
         setMode("demo");
@@ -246,7 +272,10 @@ export function ClinicalScribeApp() {
   }, []);
 
   const activeConsultation = useMemo(
-    () => consultations.find((c) => c.id === activeId) ?? consultations[0],
+    () =>
+      consultations.find((c) => c.id === activeId) ??
+      consultations[0] ??
+      createInitialConsultations()[0],
     [consultations, activeId]
   );
 
@@ -267,9 +296,9 @@ export function ClinicalScribeApp() {
     if (!q) return consultations;
     return consultations.filter(
       (c) =>
-        c.patientLabel.toLowerCase().includes(q) ||
-        c.transcript.toLowerCase().includes(q) ||
-        c.contextNotes.toLowerCase().includes(q)
+        (c.patientLabel ?? "").toLowerCase().includes(q) ||
+        (c.transcript ?? "").toLowerCase().includes(q) ||
+        (c.contextNotes ?? "").toLowerCase().includes(q)
     );
   }, [consultations, searchQuery]);
 
@@ -651,16 +680,21 @@ export function ClinicalScribeApp() {
                   </button>
                 </div>
                 <div className="flex items-center justify-between mt-1.5">
-                  <span className="text-[10px] text-slate-400 inline-flex items-center gap-1">
+                  <span
+                    className="text-[10px] text-slate-400 inline-flex items-center gap-1"
+                    suppressHydrationWarning
+                  >
                     <Clock className="w-3 h-3" />
-                    {new Date(c.updatedAt).toLocaleTimeString("es-ES", {
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })}
+                    {hydrated
+                      ? new Date(c.updatedAt).toLocaleTimeString("es-ES", {
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })
+                      : "--:--"}
                   </span>
-                  {c.analysis ? (
+                  {c.analysis?.comprehend ? (
                     <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700">
-                      {c.analysis.comprehend.icd10.length} ICD-10
+                      {c.analysis.comprehend.icd10?.length ?? 0} ICD-10
                     </span>
                   ) : (
                     <span className="text-[10px] text-slate-400">Borrador</span>
@@ -693,7 +727,7 @@ export function ClinicalScribeApp() {
                     : "AWS en Modo Demo"}
                 </div>
                 <div className="text-[10px] text-slate-500 truncate">
-                  {awsStatus?.services.dynamodb
+                  {awsStatus?.services?.dynamodb
                     ? "Bedrock + Comprehend + DynamoDB"
                     : awsStatus?.configured
                     ? "Comprehend + Translate + Bedrock"

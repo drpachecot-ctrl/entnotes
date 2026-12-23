@@ -66,6 +66,16 @@ export function AudioRecorderBar({
     setInterimText("");
 
     try {
+      if (
+        typeof navigator === "undefined" ||
+        !navigator.mediaDevices ||
+        !navigator.mediaDevices.getUserMedia
+      ) {
+        setMicError(
+          "El micrófono requiere abrir ENTNotes por HTTPS (o usar un navegador compatible)."
+        );
+        return;
+      }
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       streamRef.current = stream;
 

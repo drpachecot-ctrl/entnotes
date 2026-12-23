@@ -67,7 +67,12 @@ function bytesToBase64Url(bytes: Uint8Array): string {
 function base64UrlToString(b64url: string): string {
   const padLen = (4 - (b64url.length % 4)) % 4;
   const b64 = b64url.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat(padLen);
-  return atob(b64);
+  const binary = atob(b64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new TextDecoder().decode(bytes);
 }
 
 async function hmacSign(message: string, secret: string): Promise<string> {

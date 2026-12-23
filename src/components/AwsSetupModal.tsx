@@ -91,24 +91,24 @@ export function AwsSetupModal({ open, onClose, status }: AwsSetupModalProps) {
     {
       name: "Amazon Comprehend Medical",
       desc: "DetectEntitiesV2, InferICD10CM, InferRxNorm, InferSNOMEDCT y DetectPHI",
-      active: Boolean(status?.services.comprehendMedical),
+      active: Boolean(status?.services?.comprehendMedical),
     },
     {
       name: "Amazon Translate (ES → EN)",
       desc: "Traduce automáticamente consultas ORL en español al inglés para Comprehend Medical",
-      active: Boolean(status?.services.translate),
+      active: Boolean(status?.services?.translate),
     },
     {
       name: "Amazon Bedrock",
       desc: `Redacción de notas ORL y Asistente AI (${status?.bedrockModelId || "Amazon Nova Pro"})`,
-      active: Boolean(status?.services.bedrock),
+      active: Boolean(status?.services?.bedrock),
     },
     {
       name: "Amazon DynamoDB (Sincronización Nube)",
       desc: status?.dynamoDbTable
         ? `Tabla activa: ${status.dynamoDbTable}`
         : "Sincroniza consultas y escalas entre tu PC y celular (ENTNOTES_DYNAMODB_TABLE)",
-      active: Boolean(status?.services.dynamodb),
+      active: Boolean(status?.services?.dynamodb),
     },
   ];
 
