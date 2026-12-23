@@ -42,6 +42,8 @@ const IAM_POLICY_SNIPPET = `{
         "comprehendmedical:DetectPHI",
         "translate:TranslateText",
         "bedrock:InvokeModel",
+        "transcribe:StartStreamTranscriptionWebSocket",
+        "transcribe:StartStreamTranscription",
         "dynamodb:GetItem",
         "dynamodb:PutItem",
         "dynamodb:Query",
@@ -102,6 +104,11 @@ export function AwsSetupModal({ open, onClose, status }: AwsSetupModalProps) {
       name: "Amazon Bedrock",
       desc: `Redacción de notas ORL y Asistente AI (${status?.bedrockModelId || "Amazon Nova Pro"})`,
       active: Boolean(status?.services?.bedrock),
+    },
+    {
+      name: "Amazon Transcribe Streaming (Voz en Vivo)",
+      desc: "Captura continua PCM 16kHz en tiempo real con separación de hablantes (PC y celular)",
+      active: Boolean(status?.configured),
     },
     {
       name: "Amazon DynamoDB (Sincronización Nube)",

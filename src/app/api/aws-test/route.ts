@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireApiAuth } from "@/lib/authServer";
 import {
   ComprehendMedicalClient,
   DetectEntitiesV2Command,
@@ -22,6 +23,8 @@ interface ServiceTestResult {
 }
 
 export async function POST() {
+  const auth = await requireApiAuth();
+  if (auth.errorResponse) return auth.errorResponse;
   const cfg = getAwsRuntimeConfig();
 
   if (!cfg.hasCredentials) {

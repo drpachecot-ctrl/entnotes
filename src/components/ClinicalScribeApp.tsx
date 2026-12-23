@@ -245,7 +245,13 @@ export function ClinicalScribeApp() {
   // Fetch AWS status & Auth session
   useEffect(() => {
     fetch("/api/status")
-      .then((res) => (res.ok ? res.json() : null))
+      .then((res) => {
+        if (res.status === 401) {
+          window.location.replace("/login");
+          return null;
+        }
+        return res.ok ? res.json() : null;
+      })
       .then((data: AwsStatusResponse | null) => {
         if (data && data.services) {
           setAwsStatus(data);
@@ -260,6 +266,10 @@ export function ClinicalScribeApp() {
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (data) {
+          if (data.authEnabled && !data.authenticated) {
+            window.location.replace("/login");
+            return;
+          }
           setAuthState({
             authEnabled: Boolean(data.authEnabled),
             username: data.username ?? null,

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireApiAuth } from "@/lib/authServer";
 import { getAwsRuntimeConfig } from "@/lib/aws/config";
 import { askClinicalAssistantWithBedrock } from "@/lib/aws/bedrock";
 import { runDemoAskAssistant } from "@/lib/demo/simulator";
@@ -18,6 +19,8 @@ interface AskRequestBody {
 }
 
 export async function POST(request: Request) {
+  const auth = await requireApiAuth();
+  if (auth.errorResponse) return auth.errorResponse;
   try {
     const body = (await request.json()) as AskRequestBody;
     const question = body.question?.trim() ?? "";

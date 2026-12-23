@@ -124,11 +124,11 @@ export async function verifySessionToken(
   }
 }
 
-export function getSessionCookieOptions() {
+export function getSessionCookieOptions(isHttps = true) {
   return {
     httpOnly: true,
     sameSite: "lax" as const,
-    secure: process.env.NODE_ENV === "production",
+    secure: isHttps,
     path: "/",
     maxAge: SESSION_TTL_SECONDS,
   };

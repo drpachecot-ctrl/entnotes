@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireApiAuth } from "@/lib/authServer";
 import { getAwsRuntimeConfig } from "@/lib/aws/config";
 import { translateSpanishToEnglish } from "@/lib/aws/translate";
 import { analyzeWithComprehendMedical } from "@/lib/aws/comprehendMedical";
@@ -26,6 +27,8 @@ interface AnalyzeRequestBody {
 }
 
 export async function POST(request: Request) {
+  const auth = await requireApiAuth();
+  if (auth.errorResponse) return auth.errorResponse;
   try {
     const body = (await request.json()) as AnalyzeRequestBody;
     const transcript = body.transcript?.trim() ?? "";

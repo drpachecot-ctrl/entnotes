@@ -33,6 +33,10 @@ export async function POST(request: Request) {
       );
     }
 
+    const forwardedProto = request.headers.get("x-forwarded-proto");
+    const isHttps =
+      forwardedProto === "https" || request.url.startsWith("https://");
+
     const token = await createSessionToken(validUser);
     const response = NextResponse.json({
       ok: true,
@@ -42,7 +46,7 @@ export async function POST(request: Request) {
     response.cookies.set(
       SESSION_COOKIE_NAME,
       token,
-      getSessionCookieOptions()
+      getSessionCookieOptions(isHttps)
     );
     return response;
   } catch {

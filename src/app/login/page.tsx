@@ -1,11 +1,9 @@
 "use client";
 
 import React, { useState } from "react";
-import { useRouter } from "next/navigation";
 import { Lock, Loader2, ShieldCheck } from "lucide-react";
 
 export default function LoginPage() {
-  const router = useRouter();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -26,8 +24,7 @@ export default function LoginPage() {
       if (!res.ok) {
         throw new Error(data.error || "Credenciales inválidas.");
       }
-      router.push("/");
-      router.refresh();
+      window.location.assign("/");
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "No se pudo iniciar sesión."
