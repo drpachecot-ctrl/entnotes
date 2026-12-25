@@ -17,27 +17,55 @@ interface AudioRecorderBarProps {
   onDurationUpdate: (seconds: number) => void;
 }
 
-interface TranscribeItem {
+type StreamProvider = "deepgram" | "aws_transcribe";
+
+interface TranscribeSessionResponse {
+  provider: StreamProvider;
+  url: string;
+  authScheme?: "bearer" | "token";
+  token?: string;
+  sampleRate?: number;
+  error?: string;
+}
+
+interface AwsTranscribeItem {
   Content?: string;
   Type?: "pronunciation" | "punctuation";
   Speaker?: string;
 }
 
-interface TranscribeAlternative {
-  Transcript?: string;
-  Items?: TranscribeItem[];
-}
-
-interface TranscribeResult {
+interface AwsTranscribeResult {
   IsPartial?: boolean;
-  Alternatives?: TranscribeAlternative[];
+  Alternatives?: Array<{
+    Transcript?: string;
+    Items?: AwsTranscribeItem[];
+  }>;
 }
 
-interface TranscribeEventPayload {
+interface AwsTranscribePayload {
   Transcript?: {
-    Results?: TranscribeResult[];
+    Results?: AwsTranscribeResult[];
   };
   Message?: string;
+  message?: string;
+}
+
+interface DeepgramWord {
+  word?: string;
+  punctuated_word?: string;
+  speaker?: number;
+}
+
+interface DeepgramMessage {
+  type?: string;
+  is_final?: boolean;
+  channel?: {
+    alternatives?: Array<{
+      transcript?: string;
+      words?: DeepgramWord[];
+    }>;
+  };
+  description?: string;
   message?: string;
 }
 
@@ -106,7 +134,7 @@ function downsampleToInt16Pcm(
   return new Uint8Array(buf);
 }
 
-function encodeAudioEvent(pcmBytes: Uint8Array): Uint8Array {
+function encodeAwsAudioEvent(pcmBytes: Uint8Array): Uint8Array {
   return eventStreamCodec.encode({
     headers: {
       ":message-type": { type: "string", value: "event" },
@@ -117,17 +145,14 @@ function encodeAudioEvent(pcmBytes: Uint8Array): Uint8Array {
   });
 }
 
-function formatFinalResultWithSpeakers(
-  result: TranscribeResult,
+function formatAwsFinalWithSpeakers(
+  result: AwsTranscribeResult,
   lastSpeakerRef: React.MutableRefObject<string | null>
 ): string {
   const alt = result.Alternatives?.[0];
   if (!alt) return "";
-
   const items = alt.Items;
-  if (!items || items.length === 0) {
-    return (alt.Transcript || "").trim();
-  }
+  if (!items || items.length === 0) return (alt.Transcript || "").trim();
 
   const speakerAlias = (spk?: string) => {
     if (!spk) return null;
@@ -140,12 +165,10 @@ function formatFinalResultWithSpeakers(
   for (const item of items) {
     const content = item.Content ?? "";
     if (!content) continue;
-
     if (item.Type === "punctuation") {
       out = out.trimEnd() + content + " ";
       continue;
     }
-
     const label = speakerAlias(item.Speaker);
     if (label && label !== lastSpeakerRef.current) {
       lastSpeakerRef.current = label;
@@ -155,7 +178,33 @@ function formatFinalResultWithSpeakers(
       out += `${content} `;
     }
   }
+  return out.trim();
+}
 
+function formatDeepgramFinalWithSpeakers(
+  alt: { transcript?: string; words?: DeepgramWord[] },
+  lastSpeakerRef: React.MutableRefObject<string | null>
+): string {
+  const words = alt.words;
+  if (!words || words.length === 0) {
+    return (alt.transcript || "").trim();
+  }
+
+  let out = "";
+  for (const w of words) {
+    const text = (w.punctuated_word || w.word || "").trim();
+    if (!text) continue;
+    const label =
+      typeof w.speaker === "number" ? `Hablante ${w.speaker + 1}` : null;
+
+    if (label && label !== lastSpeakerRef.current) {
+      lastSpeakerRef.current = label;
+      out = out.trimEnd();
+      out += (out ? "\n" : "") + `${label}: ${text} `;
+    } else {
+      out += `${text} `;
+    }
+  }
   return out.trim();
 }
 
@@ -166,6 +215,9 @@ export function AudioRecorderBar({
   const [status, setStatus] = useState<
     "idle" | "connecting" | "recording" | "paused"
   >("idle");
+  const [activeProvider, setActiveProvider] = useState<StreamProvider | null>(
+    null
+  );
   const [elapsed, setElapsed] = useState(0);
   const [partialText, setPartialText] = useState("");
   const [audioLevel, setAudioLevel] = useState(0);
@@ -176,7 +228,9 @@ export function AudioRecorderBar({
   const processorRef = useRef<ScriptProcessorNode | null>(null);
   const sourceRef = useRef<MediaStreamAudioSourceNode | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
+  const providerRef = useRef<StreamProvider | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const keepAliveRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const isActiveRef = useRef(false);
   const isPausedRef = useRef(false);
@@ -191,12 +245,26 @@ export function AudioRecorderBar({
     onDurationUpdateRef.current = onDurationUpdate;
   }, [onTranscriptAppend, onDurationUpdate]);
 
-  const closeWebSocketGracefully = (ws: WebSocket | null) => {
+  const stopKeepAlive = () => {
+    if (keepAliveRef.current) {
+      clearInterval(keepAliveRef.current);
+      keepAliveRef.current = null;
+    }
+  };
+
+  const closeWebSocketGracefully = (
+    ws: WebSocket | null,
+    provider: StreamProvider | null
+  ) => {
+    stopKeepAlive();
     if (!ws) return;
     try {
       if (ws.readyState === WebSocket.OPEN) {
-        // Frame vacío indica fin de flujo para que AWS envíe el último segmento
-        ws.send(encodeAudioEvent(new Uint8Array(0)));
+        if (provider === "deepgram") {
+          ws.send(JSON.stringify({ type: "CloseStream" }));
+        } else {
+          ws.send(encodeAwsAudioEvent(new Uint8Array(0)));
+        }
       }
       ws.close();
     } catch {
@@ -205,6 +273,7 @@ export function AudioRecorderBar({
   };
 
   const cleanupAudioPipeline = () => {
+    stopKeepAlive();
     if (timerRef.current) {
       clearInterval(timerRef.current);
       timerRef.current = null;
@@ -243,13 +312,16 @@ export function AudioRecorderBar({
   useEffect(() => {
     return () => {
       isActiveRef.current = false;
-      closeWebSocketGracefully(wsRef.current);
+      closeWebSocketGracefully(wsRef.current, providerRef.current);
       wsRef.current = null;
       cleanupAudioPipeline();
     };
   }, []);
 
-  const openTranscribeWebSocket = async (): Promise<WebSocket> => {
+  const openStreamingWebSocket = async (): Promise<{
+    ws: WebSocket;
+    provider: StreamProvider;
+  }> => {
     const res = await fetch("/api/transcribe-url", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -261,124 +333,175 @@ export function AudioRecorderBar({
       throw new Error("Sesión expirada. Redirigiendo a inicio de sesión...");
     }
 
-    const data = await res.json();
+    const data = (await res.json()) as TranscribeSessionResponse;
     if (!res.ok || !data.url) {
       throw new Error(
-        data.error || "No se pudo obtener URL de Amazon Transcribe Streaming."
+        data.error || "No se pudo iniciar la sesión de transcripción."
       );
     }
 
-    return new Promise<WebSocket>((resolve, reject) => {
-      const ws = new WebSocket(data.url);
-      ws.binaryType = "arraybuffer";
+    const provider: StreamProvider = data.provider || "aws_transcribe";
 
-      let settled = false;
+    return new Promise<{ ws: WebSocket; provider: StreamProvider }>(
+      (resolve, reject) => {
+        const ws =
+          provider === "deepgram" && data.token
+            ? new WebSocket(data.url, [data.authScheme || "token", data.token])
+            : new WebSocket(data.url);
 
-      ws.onopen = () => {
-        settled = true;
-        resolve(ws);
-      };
+        if (provider === "aws_transcribe") {
+          ws.binaryType = "arraybuffer";
+        }
 
-      ws.onmessage = (event) => {
-        try {
-          if (!(event.data instanceof ArrayBuffer)) return;
-          const decoded = eventStreamCodec.decode(new Uint8Array(event.data));
-          const msgType = decoded.headers[":message-type"]?.value;
-          const payloadStr = utf8Decoder.decode(decoded.body);
+        let settled = false;
 
-          if (msgType === "exception") {
-            let errDetail = payloadStr;
-            try {
-              const errJson = JSON.parse(payloadStr) as TranscribeEventPayload;
-              errDetail = errJson.Message || errJson.message || payloadStr;
-            } catch {
-              // keep raw
-            }
-            if (/not authorized|AccessDenied/i.test(errDetail)) {
-              setMicError(
-                "Falta el permiso AmazonTranscribeFullAccess en tu usuario IAM clinica-scribe-orl de AWS."
-              );
-            } else {
-              setMicError(`AWS Transcribe: ${errDetail}`);
-            }
-            return;
+        ws.onopen = () => {
+          settled = true;
+          stopKeepAlive();
+          if (provider === "deepgram") {
+            // KeepAlive cada 5s para que pausas largas durante el examen físico no cierren el stream
+            keepAliveRef.current = setInterval(() => {
+              if (ws.readyState === WebSocket.OPEN) {
+                try {
+                  ws.send(JSON.stringify({ type: "KeepAlive" }));
+                } catch {
+                  // ignore
+                }
+              }
+            }, 5000);
           }
+          resolve({ ws, provider });
+        };
 
-          if (msgType === "event" && payloadStr) {
-            const payload = JSON.parse(payloadStr) as TranscribeEventPayload;
-            const results = payload.Transcript?.Results ?? [];
-            for (const r of results) {
-              if (r.IsPartial) {
-                const txt = r.Alternatives?.[0]?.Transcript?.trim() || "";
-                setPartialText(txt);
-              } else {
-                const formatted = formatFinalResultWithSpeakers(
-                  r,
+        ws.onmessage = (event) => {
+          try {
+            if (provider === "deepgram") {
+              if (typeof event.data !== "string") return;
+              const msg = JSON.parse(event.data) as DeepgramMessage;
+              if (msg.type === "Error") {
+                setMicError(
+                  `Deepgram: ${msg.description || msg.message || "Error de stream"}`
+                );
+                return;
+              }
+              const alt = msg.channel?.alternatives?.[0];
+              if (!alt) return;
+              const rawText = (alt.transcript || "").trim();
+              if (!rawText) return;
+
+              if (msg.is_final) {
+                const formatted = formatDeepgramFinalWithSpeakers(
+                  alt,
                   lastSpeakerRef
                 );
                 setPartialText("");
                 if (formatted) {
                   onTranscriptAppendRef.current(formatted);
                 }
+              } else {
+                setPartialText(rawText);
+              }
+              return;
+            }
+
+            // AWS Transcribe Streaming EventStream binary decoding
+            if (!(event.data instanceof ArrayBuffer)) return;
+            const decoded = eventStreamCodec.decode(new Uint8Array(event.data));
+            const msgType = decoded.headers[":message-type"]?.value;
+            const payloadStr = utf8Decoder.decode(decoded.body);
+
+            if (msgType === "exception") {
+              let errDetail = payloadStr;
+              try {
+                const errJson = JSON.parse(payloadStr) as AwsTranscribePayload;
+                errDetail = errJson.Message || errJson.message || payloadStr;
+              } catch {
+                // keep raw
+              }
+              setMicError(`AWS Transcribe: ${errDetail}`);
+              return;
+            }
+
+            if (msgType === "event" && payloadStr) {
+              const payload = JSON.parse(payloadStr) as AwsTranscribePayload;
+              const results = payload.Transcript?.Results ?? [];
+              for (const r of results) {
+                if (r.IsPartial) {
+                  const txt = r.Alternatives?.[0]?.Transcript?.trim() || "";
+                  setPartialText(txt);
+                } else {
+                  const formatted = formatAwsFinalWithSpeakers(
+                    r,
+                    lastSpeakerRef
+                  );
+                  setPartialText("");
+                  if (formatted) {
+                    onTranscriptAppendRef.current(formatted);
+                  }
+                }
               }
             }
+          } catch {
+            // ignore malformed frame
           }
-        } catch {
-          // ignore malformed frame
-        }
-      };
+        };
 
-      ws.onerror = () => {
-        if (!settled) {
-          settled = true;
-          reject(
-            new Error(
-              "No se pudo conectar a Amazon Transcribe Streaming. Verifica que tu usuario IAM tenga el permiso AmazonTranscribeFullAccess."
-            )
-          );
-        }
-      };
-
-      ws.onclose = async (ev) => {
-        if (!settled) {
-          settled = true;
-          reject(
-            new Error(
-              ev.code === 1008 || ev.code === 1006
-                ? "Conexión rechazada por AWS Transcribe. Agrega la política AmazonTranscribeFullAccess al usuario clinica-scribe-orl en IAM."
-                : `Conexión de transcripción cerrada (código ${ev.code}).`
-            )
-          );
-          return;
-        }
-
-        // Reconexión automática transparente si la consulta sigue activa y NO está pausada
-        if (
-          isActiveRef.current &&
-          !isPausedRef.current &&
-          !isReconnectingRef.current
-        ) {
-          isReconnectingRef.current = true;
-          try {
-            const freshWs = await openTranscribeWebSocket();
-            if (isActiveRef.current) {
-              wsRef.current = freshWs;
-            } else {
-              closeWebSocketGracefully(freshWs);
-            }
-          } catch (reconnErr) {
-            setMicError(
-              reconnErr instanceof Error
-                ? reconnErr.message
-                : "Se perdió la conexión con AWS Transcribe."
+        ws.onerror = () => {
+          if (!settled) {
+            settled = true;
+            reject(
+              new Error(
+                provider === "deepgram"
+                  ? "No se pudo conectar a Deepgram. Verifica tu ENTNOTES_DEEPGRAM_API_KEY en AWS Amplify."
+                  : "No se pudo conectar a AWS Transcribe Streaming."
+              )
             );
-            stopRecording();
-          } finally {
-            isReconnectingRef.current = false;
           }
-        }
-      };
-    });
+        };
+
+        ws.onclose = async (ev) => {
+          stopKeepAlive();
+          if (!settled) {
+            settled = true;
+            reject(
+              new Error(
+                provider === "deepgram"
+                  ? `Deepgram rechazó la conexión (código ${ev.code}). Verifica tu API key.`
+                  : `Conexión rechazada por AWS Transcribe (código ${ev.code}).`
+              )
+            );
+            return;
+          }
+
+          if (
+            isActiveRef.current &&
+            !isPausedRef.current &&
+            !isReconnectingRef.current
+          ) {
+            isReconnectingRef.current = true;
+            try {
+              const fresh = await openStreamingWebSocket();
+              if (isActiveRef.current && !isPausedRef.current) {
+                wsRef.current = fresh.ws;
+                providerRef.current = fresh.provider;
+                setActiveProvider(fresh.provider);
+              } else {
+                closeWebSocketGracefully(fresh.ws, fresh.provider);
+              }
+            } catch (reconnErr) {
+              setMicError(
+                reconnErr instanceof Error
+                  ? reconnErr.message
+                  : "Se perdió la conexión de audio."
+              );
+              stopRecording();
+            } finally {
+              isReconnectingRef.current = false;
+            }
+          }
+        };
+      }
+    );
   };
 
   const startRecording = async () => {
@@ -412,9 +535,11 @@ export function AudioRecorderBar({
       });
       streamRef.current = stream;
 
-      // 2. Abrir WebSocket firmado directo a Amazon Transcribe Streaming
-      const ws = await openTranscribeWebSocket();
+      // 2. Abrir WebSocket directo a Deepgram Nova-3 (o AWS Transcribe)
+      const { ws, provider } = await openStreamingWebSocket();
       wsRef.current = ws;
+      providerRef.current = provider;
+      setActiveProvider(provider);
 
       // 3. Captura continua de PCM 16 kHz (sin cortes por silencio)
       const AudioCtx =
@@ -430,7 +555,6 @@ export function AudioRecorderBar({
       const source = audioCtx.createMediaStreamSource(stream);
       sourceRef.current = source;
 
-      // Buffer de 4096 samples (~85 ms a 48 kHz) — latencia baja y flujo constante
       const processor = audioCtx.createScriptProcessor(4096, 1, 1);
       processorRef.current = processor;
 
@@ -441,7 +565,7 @@ export function AudioRecorderBar({
 
         const inputData = audioEvent.inputBuffer.getChannelData(0);
 
-        // Calcular nivel de audio para indicador visual real del micrófono
+        // Medidor visual en tiempo real
         let sumSq = 0;
         for (let i = 0; i < inputData.length; i += 8) {
           sumSq += inputData[i] * inputData[i];
@@ -454,15 +578,18 @@ export function AudioRecorderBar({
           audioCtx.sampleRate,
           TARGET_SAMPLE_RATE
         );
-        const frame = encodeAudioEvent(pcmBytes);
+
         try {
-          socket.send(frame);
+          if (providerRef.current === "deepgram") {
+            socket.send(pcmBytes);
+          } else {
+            socket.send(encodeAwsAudioEvent(pcmBytes));
+          }
         } catch {
-          // reconnect handled by onclose
+          // reconexión manejada por onclose
         }
       };
 
-      // Conectar a un nodo de ganancia en 0 para evitar retorno/eco por parlantes
       const silentGain = audioCtx.createGain();
       silentGain.gain.value = 0;
       source.connect(processor);
@@ -484,8 +611,10 @@ export function AudioRecorderBar({
       }, 1000);
     } catch (err) {
       isActiveRef.current = false;
-      closeWebSocketGracefully(wsRef.current);
+      closeWebSocketGracefully(wsRef.current, providerRef.current);
       wsRef.current = null;
+      providerRef.current = null;
+      setActiveProvider(null);
       cleanupAudioPipeline();
       setStatus("idle");
       setMicError(
@@ -502,21 +631,22 @@ export function AudioRecorderBar({
       setAudioLevel(0);
       setPartialText("");
       setStatus("paused");
-      // Cerrar el WebSocket mientras está pausado para no consumir minutos de AWS ni sufrir timeout de silencio
       const currentWs = wsRef.current;
       wsRef.current = null;
-      closeWebSocketGracefully(currentWs);
+      closeWebSocketGracefully(currentWs, providerRef.current);
     } else if (status === "paused") {
       setMicError(null);
       setStatus("connecting");
       try {
         isPausedRef.current = false;
-        const freshWs = await openTranscribeWebSocket();
+        const fresh = await openStreamingWebSocket();
         if (isActiveRef.current) {
-          wsRef.current = freshWs;
+          wsRef.current = fresh.ws;
+          providerRef.current = fresh.provider;
+          setActiveProvider(fresh.provider);
           setStatus("recording");
         } else {
-          closeWebSocketGracefully(freshWs);
+          closeWebSocketGracefully(fresh.ws, fresh.provider);
         }
       } catch (err) {
         isPausedRef.current = true;
@@ -524,7 +654,7 @@ export function AudioRecorderBar({
         setMicError(
           err instanceof Error
             ? err.message
-            : "No se pudo reanudar AWS Transcribe."
+            : "No se pudo reanudar la transcripción."
         );
       }
     }
@@ -536,10 +666,13 @@ export function AudioRecorderBar({
     setStatus("idle");
     setPartialText("");
     setAudioLevel(0);
+    setActiveProvider(null);
 
     const ws = wsRef.current;
+    const prov = providerRef.current;
     wsRef.current = null;
-    closeWebSocketGracefully(ws);
+    providerRef.current = null;
+    closeWebSocketGracefully(ws, prov);
     cleanupAudioPipeline();
   };
 
@@ -564,7 +697,7 @@ export function AudioRecorderBar({
             className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-teal-600 text-white text-sm font-medium opacity-80"
           >
             <Wifi className="w-4 h-4 animate-pulse" />
-            Conectando audio AWS...
+            Conectando audio...
           </button>
         )}
 
@@ -612,7 +745,10 @@ export function AudioRecorderBar({
                       style={{
                         height: `${Math.max(
                           25,
-                          Math.min(100, Math.round(audioLevel * 100 * mult + 20))
+                          Math.min(
+                            100,
+                            Math.round(audioLevel * 100 * mult + 20)
+                          )
                         )}%`,
                       }}
                     />
@@ -624,10 +760,19 @@ export function AudioRecorderBar({
         )}
       </div>
 
-      {status === "recording" && partialText && (
-        <div className="flex items-center gap-1.5 text-xs text-teal-700 bg-teal-50 border border-teal-100 px-2.5 py-1 rounded-lg max-w-xs sm:max-w-md truncate">
-          <Sparkles className="w-3 h-3 shrink-0" />
-          <span className="italic truncate">{partialText}</span>
+      {status === "recording" && (
+        <div className="flex items-center gap-2 max-w-xs sm:max-w-md">
+          {activeProvider && (
+            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+              {activeProvider === "deepgram" ? "Deepgram Nova-3" : "AWS Transcribe"}
+            </span>
+          )}
+          {partialText && (
+            <div className="flex items-center gap-1 text-xs text-teal-700 bg-teal-50 border border-teal-100 px-2 py-0.5 rounded-lg truncate">
+              <Sparkles className="w-3 h-3 shrink-0" />
+              <span className="italic truncate">{partialText}</span>
+            </div>
+          )}
         </div>
       )}
 

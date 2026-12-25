@@ -77,6 +77,11 @@ export function getAwsRuntimeConfig(): AwsRuntimeConfig {
 
 export function getAwsStatus(): AwsStatusResponse {
   const cfg = getAwsRuntimeConfig();
+  const hasDeepgram = Boolean(
+    process.env.ENTNOTES_DEEPGRAM_API_KEY?.trim() ||
+      process.env.DEEPGRAM_API_KEY?.trim()
+  );
+
   return {
     configured: cfg.hasCredentials,
     region: cfg.region,
@@ -89,6 +94,7 @@ export function getAwsStatus(): AwsStatusResponse {
       comprehendMedical: cfg.hasCredentials,
       translate: cfg.hasCredentials,
       transcribe: cfg.hasCredentials && cfg.hasS3Bucket,
+      deepgram: hasDeepgram,
       bedrock: cfg.hasCredentials,
       dynamodb: cfg.hasCredentials && cfg.hasDynamoDb,
     },

@@ -106,9 +106,11 @@ export function AwsSetupModal({ open, onClose, status }: AwsSetupModalProps) {
       active: Boolean(status?.services?.bedrock),
     },
     {
-      name: "Amazon Transcribe Streaming (Voz en Vivo)",
-      desc: "Captura continua PCM 16kHz en tiempo real con separación de hablantes (PC y celular)",
-      active: Boolean(status?.configured),
+      name: "Voz en Vivo — Deepgram Nova-3",
+      desc: status?.services?.deepgram
+        ? "Conectado (ENTNOTES_DEEPGRAM_API_KEY) — captura PCM 16kHz en tiempo real"
+        : "Agrega ENTNOTES_DEEPGRAM_API_KEY en Amplify para dictado continuo tipo Heidi",
+      active: Boolean(status?.services?.deepgram),
     },
     {
       name: "Amazon DynamoDB (Sincronización Nube)",

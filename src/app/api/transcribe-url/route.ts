@@ -7,16 +7,80 @@ import { getAwsRuntimeConfig } from "@/lib/aws/config";
 
 export const dynamic = "force-dynamic";
 
+function getDeepgramApiKey(): string {
+  return (
+    process.env.ENTNOTES_DEEPGRAM_API_KEY?.trim() ||
+    process.env.DEEPGRAM_API_KEY?.trim() ||
+    ""
+  );
+}
+
+async function mintDeepgramSession(apiKey: string) {
+  // Intentar emitir un JWT temporal (30s) para no exponer la API Key maestra al navegador
+  let authScheme: "bearer" | "token" = "token";
+  let token = apiKey;
+
+  try {
+    const grantRes = await fetch("https://api.deepgram.com/v1/auth/grant", {
+      method: "POST",
+      headers: {
+        Authorization: `Token ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ ttl_seconds: 60 }),
+    });
+    if (grantRes.ok) {
+      const grantData = (await grantRes.json()) as { access_token?: string };
+      if (grantData.access_token) {
+        authScheme = "bearer";
+        token = grantData.access_token;
+      }
+    }
+  } catch {
+    // Fallback limpio a subprotocolo ["token", apiKey] si el endpoint grant no responde
+  }
+
+  const query = new URLSearchParams({
+    model: "nova-3",
+    language: "es",
+    encoding: "linear16",
+    sample_rate: "16000",
+    channels: "1",
+    smart_format: "true",
+    punctuate: "true",
+    diarize: "true",
+    interim_results: "true",
+    endpointing: "400",
+  });
+
+  return {
+    provider: "deepgram" as const,
+    url: `wss://api.deepgram.com/v1/listen?${query.toString()}`,
+    authScheme,
+    token,
+    sampleRate: 16000,
+    languageCode: "es",
+  };
+}
+
 export async function POST(request: Request) {
   const auth = await requireApiAuth();
   if (auth.errorResponse) return auth.errorResponse;
 
+  // 1. Prioridad: Deepgram Nova-3 Streaming si ENTNOTES_DEEPGRAM_API_KEY está configurada
+  const deepgramKey = getDeepgramApiKey();
+  if (deepgramKey) {
+    const session = await mintDeepgramSession(deepgramKey);
+    return NextResponse.json(session);
+  }
+
+  // 2. Respaldo: Amazon Transcribe Streaming (SigV4 presigned WebSocket)
   const cfg = getAwsRuntimeConfig();
   if (!cfg.hasCredentials || !cfg.credentials) {
     return NextResponse.json(
       {
         error:
-          "No hay credenciales AWS configuradas para Amazon Transcribe Streaming.",
+          "Configura ENTNOTES_DEEPGRAM_API_KEY (recomendado) o credenciales AWS para activar la captura de voz.",
       },
       { status: 400 }
     );
@@ -76,6 +140,7 @@ export async function POST(request: Request) {
   const wsUrl = `wss://${presigned.hostname}${presigned.path}?${params.join("&")}`;
 
   return NextResponse.json({
+    provider: "aws_transcribe" as const,
     url: wsUrl,
     region,
     languageCode,

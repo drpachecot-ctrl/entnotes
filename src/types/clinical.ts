@@ -189,6 +189,7 @@ export interface AwsStatusResponse {
     comprehendMedical: boolean;
     translate: boolean;
     transcribe: boolean;
+    deepgram?: boolean;
     bedrock: boolean;
     dynamodb: boolean;
   };
