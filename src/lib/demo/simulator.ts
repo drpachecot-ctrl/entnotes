@@ -972,30 +972,30 @@ export function runDemoAskAssistant(params: {
 
   if (q.includes("receta") || q.includes("medic")) {
     if (meds.length === 0) {
-      return "**Borrador de Receta ORL (Modo Demo):**\nNo se detectaron medicamentos aún. Ejecuta primero **Analizar y Generar Nota**.";
+      return "BORRADOR DE RECETA ORL\nNo se detectaron medicamentos aún. Ejecuta primero Generar Nota Clínica.";
     }
-    return `**Borrador de Receta ORL (Modo Demo)**\n\n${meds
+    return `BORRADOR DE RECETA ORL\n\n${meds
       .map(
         (m, i) =>
-          `${i + 1}. **${m.entityText}** ${m.dosage ?? ""} — ${
+          `${i + 1}. ${m.entityText} ${m.dosage ?? ""} - ${
             m.frequency ?? "según indicación médica"
-          } *(RxNorm: ${m.code})*`
+          } (RxNorm: ${m.code})`
       )
-      .join("\n")}\n\n> *Confirmar peso pediátrico, alergias y firma antes de emitir.*`;
+      .join("\n")}\n\nVerificar peso pediátrico, alergias y firma antes de emitir.`;
   }
 
   if (q.includes("fono") || q.includes("deriv") || q.includes("interconsulta")) {
-    return `**Borrador de Derivación / Interconsulta ORL (Modo Demo)**\n\nEstimado/a colega:\n\nDerivo paciente para valoración y seguimiento conjunto.\n- **Resumen:** ${
+    return `DERIVACIÓN / INTERCONSULTA ORL\n\nEstimado/a colega:\n\nDerivo paciente para valoración y seguimiento conjunto.\n- Resumen: ${
       params.note?.summary || "Ver nota ORL adjunta."
-    }\n- **Códigos ICD-10-CM:** ${
+    }\n- Códigos ICD-10-CM: ${
       icd10.map((c) => `${c.code} (${c.description})`).join(" | ") || "Pendiente"
     }\n\nAgradezco devolución con evolución y recomendaciones.`;
   }
 
   if (q.includes("paciente") || q.includes("padres") || q.includes("indicacion")) {
-    return `**Indicaciones Claras para Paciente / Padres (Modo Demo)**\n\n- **Resumen de hoy:** ${
+    return `INDICACIONES PARA PACIENTE / PADRES\n\n- Resumen de hoy: ${
       params.note?.summary || "Evaluación de Otorrinolaringología."
-    }\n- **Medicación:**\n${
+    }\n- Medicación:\n${
       meds.length > 0
         ? meds
             .map(
@@ -1004,12 +1004,12 @@ export function runDemoAskAssistant(params: {
             )
             .join("\n")
         : "  - Seguir indicaciones conversadas en consulta."
-    }\n- **Cuándo consultar de urgencia:** fiebre alta persistente, sangrado activo, dificultad para respirar o episodios de ahogo.`;
+    }\n- Cuándo consultar de urgencia: fiebre alta persistente, sangrado activo, dificultad para respirar o episodios de ahogo.`;
   }
 
-  return `**Asistente ORL (Modo Demo)**\n\n- **Nota actual:** ${
+  return `ASISTENTE ORL\n\n- Nota actual: ${
     params.note?.summary || "Aún no generada."
-  }\n- **Comprehend Medical:** ${
+  }\n- Comprehend Medical: ${
     params.comprehend?.entities.length ?? 0
-  } entidades (${icd10.length} ICD-10-CM, ${meds.length} RxNorm).\n\n*En AWS Live esta consulta es respondida por **Amazon Bedrock** usando la transcripción y la historia previa.*`;
+  } entidades (${icd10.length} ICD-10-CM, ${meds.length} RxNorm).`;
 }

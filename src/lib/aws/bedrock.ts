@@ -33,6 +33,22 @@ function extractJsonObject(raw: string): BedrockNotePayload {
   return JSON.parse(candidate.slice(start, end + 1)) as BedrockNotePayload;
 }
 
+function sanitizePlainClinicalText(text: string): string {
+  return text
+    .replace(/^#{1,6}\s*/gm, "") // quita hashtags de encabezados
+    .replace(/^\s*[-*_]{3,}\s*$/gm, "") // quita líneas separadoras --- o ***
+    .replace(/\*\*(.*?)\*\*/g, "$1") // quita negritas **texto**
+    .replace(/__(.*?)__/g, "$1") // quita __texto__
+    .replace(/(^|\s)\*([^*\n]+)\*(?=\s|[.,;:!?]|$)/g, "$1$2") // quita cursivas *texto*
+    .replace(/`([^`]+)`/g, "$1") // quita backticks
+    .replace(/^\s*\*\s+/gm, "- ") // convierte viñetas * en guion simple -
+    .replace(/\p{Extended_Pictographic}/gu, "") // quita emojis
+    .replace(/\uFE0F/g, "")
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 export async function generateClinicalNoteWithBedrock(params: {
   transcript: string;
   contextNotes?: string;
@@ -92,6 +108,7 @@ Reglas clínicas estrictas:
 - NO inventes hallazgos de otoscopía, rinoscopía, NFL, FEES ni dosis que no figuren en la consulta o la historia previa.
 - Respeta rigurosamente las negaciones (ej. "niega fiebre", "sin epistaxis", "sin aspiración con néctar").
 - Incorpora los códigos ICD-10-CM relevantes cuando correspondan al diagnóstico.
+- Redacta el texto en español plano y limpio: NO uses asteriscos (**), hashtags (#) ni emojis dentro de los campos de texto.
 - Responde ÚNICAMENTE con un objeto JSON válido con esta estructura exacta:
 {
   "title": "Título clínico breve del encuentro ORL",
@@ -154,8 +171,10 @@ Devuelve solo el JSON.`;
 
   const sections = (parsed.sections ?? []).map((sec, idx) => ({
     id: sec.id || `sec-${idx + 1}`,
-    title: sec.title || template.sectionTitles[idx] || `Sección ${idx + 1}`,
-    content: sec.content || "",
+    title: sanitizePlainClinicalText(
+      sec.title || template.sectionTitles[idx] || `Sección ${idx + 1}`
+    ),
+    content: sanitizePlainClinicalText(sec.content || ""),
   }));
 
   const tasks: ClinicalTask[] = (parsed.tasks ?? []).map((t, idx) => ({
@@ -188,8 +207,14 @@ export async function askClinicalAssistantWithBedrock(params: {
   const client = new BedrockRuntimeClient(getAwsClientOptions());
 
   const systemPrompt = `Eres el asistente clínico de Otorrinolaringología de ENTNotes.
-Ayudas al médico ORL a consultar detalles de la consulta actual e historia previa, redactar documentos derivados (recetas, indicaciones para padres/pacientes, derivaciones a fonoaudiología o neumonología, pautas postoperatorias) y verificar códigos ICD-10-CM / RxNorm de Amazon Comprehend Medical.
-Responde siempre en español claro y profesional, basándote solo en los datos proporcionados.`;
+Ayudas al médico ORL a consultar detalles de la consulta actual e historia previa, redactar documentos derivados (certificados médicos, recetas, indicaciones para padres/pacientes, derivaciones a fonoaudiología o neumonología, pautas postoperatorias) y verificar códigos ICD-10-CM / RxNorm de Amazon Comprehend Medical.
+
+REGLAS ESTRICTAS DE FORMATO (OBLIGATORIAS):
+1. Responde SIEMPRE en TEXTO PLANO SIMPLE, limpio y listo para copiar y pegar directamente en Word, historia clínica o un certificado oficial.
+2. PROHIBIDO usar Markdown: NO uses asteriscos (* o **), NO uses hashtags (# o ##), NO uses guiones bajos para formato, NO uses líneas divisoras (---) y NO uses comillas invertidas.
+3. PROHIBIDO usar emojis o íconos Unicode.
+4. Para títulos o encabezados usa simplemente MAYÚSCULAS o texto normal seguido de dos puntos. Para listas usa guiones simples (- ) o números (1., 2.).
+5. Basa tus respuestas únicamente en los datos clínicos proporcionados; si falta algún dato (como fecha o DNI para un certificado), deja un espacio limpio entre corchetes como [DNI] o [Fecha].`;
 
   const contextPayload = `${
     params.contextNotes?.trim()
@@ -235,10 +260,11 @@ ${params.question}`;
     })
   );
 
-  return (
+  const raw =
     response.output?.message?.content
       ?.map((block) => ("text" in block ? block.text : ""))
       .join("\n")
-      .trim() || "No se obtuvo respuesta del modelo."
-  );
+      .trim() || "No se obtuvo respuesta del modelo.";
+
+  return sanitizePlainClinicalText(raw);
 }

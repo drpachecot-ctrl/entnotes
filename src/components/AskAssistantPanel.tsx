@@ -11,10 +11,10 @@ interface AskAssistantPanelProps {
 }
 
 const QUICK_PROMPTS = [
+  "Redactar certificado médico de reposo",
   "Redactar borrador de receta ORL",
   "Generar indicaciones claras para paciente / padres",
   "Crear derivación a fonoaudiología",
-  "Resumir pautas de alarma post-consulta",
 ];
 
 export function AskAssistantPanel({
