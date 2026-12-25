@@ -23,7 +23,7 @@ export function getAwsRuntimeConfig(): AwsRuntimeConfig {
   const region =
     process.env.ENTNOTES_AWS_REGION?.trim() ||
     process.env.AWS_REGION?.trim() ||
-    "us-east-1";
+    "us-east-2";
 
   const accessKeyId =
     process.env.ENTNOTES_AWS_ACCESS_KEY_ID?.trim() ||
@@ -53,7 +53,7 @@ export function getAwsRuntimeConfig(): AwsRuntimeConfig {
   const bedrockModelId =
     process.env.ENTNOTES_BEDROCK_MODEL_ID?.trim() ||
     process.env.AWS_BEDROCK_MODEL_ID?.trim() ||
-    "us.amazon.nova-pro-v1:0";
+    "us.anthropic.claude-sonnet-4-6";
 
   const hasCredentials = Boolean(accessKeyId && secretAccessKey);
 
