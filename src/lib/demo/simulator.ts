@@ -671,14 +671,18 @@ function buildSimulatedOrlNote(params: {
   const sections: ClinicalNoteSection[] = template.sectionTitles.map(
     (title, idx) => {
       if (idx === 0) {
+        const formalSymptoms =
+          positiveSymptoms.length > 0
+            ? positiveSymptoms.map((s) => s.rule.es.toLowerCase()).join(", ")
+            : positiveDiagnoses.length > 0
+            ? positiveDiagnoses.map((d) => d.rule.es.toLowerCase()).join(", ")
+            : "evaluación clínica ORL";
         return {
           id: `sec-${idx + 1}`,
           title,
-          content: `${symptomsBlock}${negatedLine ? `\n${negatedLine}` : ""}${scalesAnamnesisBlock}\n\nResumen referido:\n${extractSentencesMatching(
-            params.transcript,
-            /(hace|sigo|ronc|toso|tose|disf[oó]n|obstruc|otitis|dolor|comidas|mamadera|oper|cirug)/i,
-            "- Ver transcripción completa de la consulta."
-          )}`,
+          content: `Paciente que acude a control de Otorrinolaringología por cuadro clínico caracterizado por ${formalSymptoms}.${
+            negatedLine ? ` ${negatedLine}` : ""
+          }${scalesAnamnesisBlock}`,
         };
       }
       if (idx === 1) {

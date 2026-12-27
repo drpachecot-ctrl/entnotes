@@ -67,14 +67,14 @@ export const NOTE_TEMPLATES: NoteTemplateDefinition[] = [
     description:
       "Otitis media, hipertrofia adenoamigdalina, respiración bucal y apneas del sueño infantil.",
     sectionTitles: [
-      "Motivo de Consulta y Evolución (Referido por Padres)",
+      "Motivo de Consulta y Anamnesis",
       "Antecedentes Pediátricos, Alergias y Episodios Previos",
       "Examen Físico ORL Pediátrico",
       "Impresión Diagnóstica",
       "Plan Terapéutico, Criterios Quirúrgicos y Pautas de Alarma",
     ],
     promptGuidance:
-      "Registra edad y peso si se mencionan, frecuencia anual de episodios de OMA o amigdalitis, síntomas obstructivos nocturnos (ronquido habitual, pausas/apneas, sueño inquieto, respiración bucal, rendimiento diurno). En examen físico detalla Otoscopía OD/OI (membrana timpánica, líquido en oído medio), respiración nasal, amígdalas (grado de Brodsky I-IV) y adenopatías cervicales. Incluye dosis pediátricas mencionadas, estudios (radiografía cavum, polisomnografía/audiometría) y signos de alarma claros para los padres.",
+      "Redacta el Motivo de Consulta y Anamnesis en formato médico formal en tercera persona (NO transcribas ni cites textualmente lo dicho por los padres; tradúcelo a semiología ORL precisa: edad y peso si constan, frecuencia anual de episodios de OMA/amigdalitis, ronquido habitual, apneas/pausas respiratorias presenciadas, respiración bucal, repercusión auditiva y resultados de escalas como PSQ). En examen físico detalla Otoscopía OD/OI (membrana timpánica, líquido en oído medio), respiración nasal, amígdalas (grado de Brodsky I-IV) y adenopatías cervicales. Incluye dosis pediátricas mencionadas, estudios (radiografía cavum, polisomnografía/audiometría) y signos de alarma.",
   },
   {
     id: "orl_postop",
@@ -99,14 +99,14 @@ export const NOTE_TEMPLATES: NoteTemplateDefinition[] = [
     description:
       "Evaluación de trastornos de la deglución en lactantes y niños, FEES y plan multidisciplinario.",
     sectionTitles: [
-      "Motivo de Consulta y Antecedentes Perinatales / Alimentarios",
+      "Motivo de Consulta y Anamnesis (Perinatal / Alimentaria)",
       "Síntomas de Disfagia y Seguridad Deglutoria",
       "Examen Físico ORL, Orofacial y Evaluación Funcional (FEES)",
       "Impresión Diagnóstica y Riesgo de Aspiración",
       "Plan Multidisciplinario, Consistencias y Seguimiento",
     ],
     promptGuidance:
-      "Documenta edad, antecedentes perinatales (prematurez, intubación, patología neurológica/cardiológica/respiratoria de la historia previa), vía actual de alimentación, consistencias toleradas, duración de las tomas, curva ponderal e infecciones respiratorias recurrentes. Detalla signos clínicos de disfagia (tos/ahogo con líquidos o sólidos, voz húmeda, rechazo alimentario, regurgitación nasal, fatiga, sialorrea). En examen físico describe cavidad oral, paladar, frenillo lingual, orofaringe, manejo de secreciones y hallazgos de FEES (penetración laríngea, aspiración, residuo faríngeo) si se realizó. Incluye plan con adaptación de consistencias/espesantes, terapia fonoaudiológica deglutoria, estudios (FEES / videodeglución), coordinación nutricional y pautas de alarma.",
+      "Redacta la anamnesis en formato médico formal en tercera persona (NO transcribas frases literales de los padres; sintetiza edad, antecedentes perinatales de prematurez/intubación/patología neurológica o respiratoria, vía de alimentación, consistencias toleradas, tiempos de ingesta, curva ponderal, infecciones respiratorias recurrentes y resultados de Pedi-EAT-10). Detalla en semiología clínica los signos de disfagia (tos/atragantamiento con líquidos o sólidos, voz húmeda post-deglución, rechazo alimentario, regurgitación nasal, fatiga, sialorrea). En examen físico describe cavidad oral, paladar, frenillo lingual, orofaringe, manejo de secreciones y hallazgos de FEES (Murray, penetración/aspiración PAS, residuo Yale) si se realizó. Incluye plan con adaptación de consistencias/espesantes, terapia fonoaudiológica deglutoria, estudios (FEES / videodeglución), coordinación nutricional y pautas de alarma.",
   },
 ];
 
