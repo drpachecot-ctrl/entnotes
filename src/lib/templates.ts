@@ -26,7 +26,7 @@ export const NOTE_TEMPLATES: NoteTemplateDefinition[] = [
       "Plan Terapéutico y Estudios",
     ],
     promptGuidance:
-      "Estructura la nota clínica de Otorrinolaringología general en 5 secciones: Motivo de consulta y evolución actual (respetando lateralidad OD/OI), Antecedentes relevantes sintetizados de la historia previa si existe, Examen físico ORL organizado por sub-áreas (Otoscopía OD/OI, Rinoscopía anterior, Orofaringe/cavidad oral y Cuello), Impresión diagnóstica con códigos ICD-10-CM, y Plan terapéutico (medicación con dosis/vía/duración, estudios complementarios y control).",
+      "Estructura la nota clínica de Otorrinolaringología general en 5 secciones en lenguaje médico técnico formal (sin lenguaje coloquial en ningún ítem): Anamnesis detallada y cronológica (motivo de consulta, tiempo de evolución, lateralidad OD/OI, síntomas acompañantes, negaciones pertinentes, respuesta a tratamientos previos y escalas aplicadas), Antecedentes relevantes sintetizados de la historia previa, Examen físico ORL organizado por sub-áreas (Otoscopía OD/OI, Rinoscopía anterior, Orofaringe/cavidad oral y Cuello), Impresión diagnóstica con códigos ICD-10-CM, y Plan terapéutico (medicación con dosis/vía/duración, estudios complementarios y control).",
   },
   {
     id: "orl_rinologia",
@@ -42,7 +42,7 @@ export const NOTE_TEMPLATES: NoteTemplateDefinition[] = [
       "Plan Médico / Quirúrgico e Indicaciones",
     ],
     promptGuidance:
-      "Enfócate en síntomas cardinales nasosinusales (obstrucción uni/bilateral, rinorrea anterior/posterior, hiposmia/anosmia, algia facial, estornudos, prurito), antecedentes de rinitis/asma/cirugías nasales previas, hallazgos detallados de rinoscopía y endoscopía nasal (tabique, cornetes inferiores/medios, meato medio, pólipos, secreción), diagnóstico con ICD-10-CM, correlación con TC de senos paranasales si se menciona, y plan (lavados nasales, corticoides tópicos, antibióticos o indicación quirúrgica).",
+      "Redacta toda la nota en terminología rinológica formal (sin lenguaje coloquial). Desarrolla una anamnesis detallada de los síntomas cardinales nasosinusales (obstrucción nasal uni/bilateral, rinorrea anterior y descarga retronasal, hiposmia/anosmia, algia o plenitud facial, estornudos, prurito nasal, cronología, tratamientos previos y resultados de SNOT-22/NOSE), antecedentes rinológicos/alérgicos/quirúrgicos, hallazgos detallados de rinoscopía y endoscopía nasal (tabique, cornetes inferiores/medios, meato medio, pólipos, secreción), diagnóstico con ICD-10-CM, correlación con TC de senos paranasales si se menciona, y plan (lavados nasales, corticoides tópicos, antibióticos o indicación quirúrgica).",
   },
   {
     id: "orl_laringologia",
@@ -58,7 +58,7 @@ export const NOTE_TEMPLATES: NoteTemplateDefinition[] = [
       "Plan Terapéutico, Higiene Vocal y Fonoaudiología",
     ],
     promptGuidance:
-      "Detalla tiempo de evolución de la disfonía, demanda vocal profesional, síntomas de reflujo faringolaríngeo (carraspeo, globus, tos crónica), tabaquismo y evolución respecto a historia previa. En la sección de NFL estructura claramente: rinofaringe, base de lengua, epiglotis, bandas ventriculares, cuerdas vocales (movilidad bilateral, borde libre, lesiones, cierre glótico) y aritenoides. Incluye diagnóstico con ICD-10-CM, medicación, pautas de higiene vocal y derivación a fonoaudiología o control.",
+      "Redacta toda la nota en terminología laringológica formal (sin lenguaje coloquial). Desarrolla una anamnesis vocal detallada: inicio y tiempo de evolución de la disfonía, fluctuación diaria y fatiga vocal, demanda vocal profesional, síntomas de reflujo faringolaríngeo (carraspeo crónico, globus faríngeo, tos irritativa), hábitos (tabaquismo), evolución respecto a historia previa y resultados de VHI-10/RSI. En la sección de NFL estructura claramente: rinofaringe, base de lengua, epiglotis, bandas ventriculares, cuerdas vocales (movilidad bilateral, borde libre, lesiones, cierre glótico) y aritenoides. Incluye diagnóstico con ICD-10-CM, medicación, pautas de higiene vocal y derivación a fonoaudiología o control.",
   },
   {
     id: "orl_pediatrica",
