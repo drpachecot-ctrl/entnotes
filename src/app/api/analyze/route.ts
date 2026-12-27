@@ -8,6 +8,7 @@ import { runDemoAnalysisPipeline } from "@/lib/demo/simulator";
 import { DEFAULT_SPECIALTY } from "@/lib/templates";
 import type {
   AnalysisResponse,
+  CompletedScaleRecord,
   ConsultationLanguage,
   ExecutionMode,
   NoteTemplateId,
@@ -17,6 +18,7 @@ import type {
 interface AnalyzeRequestBody {
   transcript: string;
   contextNotes?: string;
+  completedScales?: CompletedScaleRecord[];
   specialty?: string;
   language?: ConsultationLanguage;
   templateId?: NoteTemplateId;
@@ -33,10 +35,16 @@ export async function POST(request: Request) {
   try {
     const body = (await request.json()) as AnalyzeRequestBody;
     const transcript = body.transcript?.trim() ?? "";
+    const completedScales = Array.isArray(body.completedScales)
+      ? body.completedScales
+      : [];
 
-    if (!transcript) {
+    if (!transcript && completedScales.length === 0) {
       return NextResponse.json(
-        { error: "La transcripción de la consulta no puede estar vacía." },
+        {
+          error:
+            "Ingresa una transcripción o adjunta al menos una escala/cuestionario para generar la nota.",
+        },
         { status: 400 }
       );
     }
@@ -64,6 +72,7 @@ export async function POST(request: Request) {
       const demoResult = runDemoAnalysisPipeline({
         transcript,
         contextNotes,
+        completedScales,
         specialty,
         language,
         templateId,
@@ -77,9 +86,19 @@ export async function POST(request: Request) {
     const warnings: string[] = [];
 
     const useComprehendMedical = body.useComprehendMedical !== false;
-    const textForComprehendSource = contextNotes
-      ? `HISTORIA PREVIA:\n${contextNotes}\n\nCONSULTA ACTUAL:\n${transcript}`
-      : transcript;
+    const scalesBlock =
+      completedScales.length > 0
+        ? `ESCALAS Y CUESTIONARIOS:\n${completedScales
+            .map((s) => s.summaryText || `${s.acronym}: ${s.scoreDisplay} - ${s.interpretation}`)
+            .join("\n")}`
+        : "";
+    const textForComprehendSource = [
+      contextNotes ? `HISTORIA PREVIA:\n${contextNotes}` : "",
+      scalesBlock,
+      transcript ? `CONSULTA ACTUAL:\n${transcript}` : "",
+    ]
+      .filter(Boolean)
+      .join("\n\n");
 
     let comprehend: AnalysisResponse["comprehend"] = {
       sourceLanguage: language,
@@ -148,6 +167,7 @@ export async function POST(request: Request) {
       const localFallback = runDemoAnalysisPipeline({
         transcript,
         contextNotes,
+        completedScales,
         specialty,
         language,
         templateId,
@@ -182,6 +202,7 @@ export async function POST(request: Request) {
       note = await generateClinicalNoteWithBedrock({
         transcript,
         contextNotes,
+        completedScales,
         specialty,
         language,
         templateId,
@@ -208,6 +229,7 @@ export async function POST(request: Request) {
       const fallback = runDemoAnalysisPipeline({
         transcript,
         contextNotes,
+        completedScales,
         specialty,
         language,
         templateId,

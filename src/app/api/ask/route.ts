@@ -5,6 +5,7 @@ import { askClinicalAssistantWithBedrock } from "@/lib/aws/bedrock";
 import { runDemoAskAssistant } from "@/lib/demo/simulator";
 import type {
   ClinicalNote,
+  CompletedScaleRecord,
   ComprehendMedicalResult,
   ExecutionMode,
 } from "@/types/clinical";
@@ -13,6 +14,7 @@ interface AskRequestBody {
   question: string;
   transcript: string;
   contextNotes?: string;
+  completedScales?: CompletedScaleRecord[];
   note?: ClinicalNote | null;
   comprehend?: ComprehendMedicalResult | null;
   mode?: ExecutionMode;
@@ -50,6 +52,9 @@ export async function POST(request: Request) {
         question,
         transcript: body.transcript || "",
         contextNotes: body.contextNotes,
+        completedScales: Array.isArray(body.completedScales)
+          ? body.completedScales
+          : [],
         note: body.note,
         comprehend: body.comprehend,
       });

@@ -610,7 +610,7 @@ export function ScalesRepositoryView({
                   {justAttached ? (
                     <>
                       <Check className="w-4 h-4" />
-                      Adjuntado a Historia Previa
+                      Adjuntado a Anamnesis
                     </>
                   ) : (
                     <>

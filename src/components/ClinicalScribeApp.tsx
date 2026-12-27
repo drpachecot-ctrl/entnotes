@@ -346,17 +346,13 @@ export function ClinicalScribeApp() {
   const handleAttachScaleToConsultation = (record: CompletedScaleRecord) => {
     updateActive((prev) => {
       const existing = prev.completedScales ?? [];
-      const nextContext = prev.contextNotes.trim()
-        ? `${prev.contextNotes.trim()}\n\n${record.summaryText}`
-        : record.summaryText;
       return {
         ...prev,
-        contextNotes: nextContext,
         completedScales: [record, ...existing],
       };
     });
     setInfoBanner(
-      `${record.acronym} (${record.scoreDisplay}) adjuntado a la Historia Previa de ${activeConsultation.patientLabel}.`
+      `${record.acronym} (${record.scoreDisplay}) adjuntado a ${activeConsultation.patientLabel}: se integrará en la Anamnesis y en la Hipótesis Diagnóstica al generar la nota.`
     );
   };
 
@@ -419,9 +415,10 @@ export function ClinicalScribeApp() {
     overrideTemplateId?: NoteTemplateId,
     customInstructions?: string
   ) => {
-    if (!activeConsultation.transcript.trim()) {
+    const hasScales = (activeConsultation.completedScales?.length ?? 0) > 0;
+    if (!activeConsultation.transcript.trim() && !hasScales) {
       setErrorBanner(
-        "Primero inicia el micrófono, escribe la transcripción o carga un caso ORL de ejemplo."
+        "Primero inicia el micrófono, escribe la transcripción o adjunta una escala/cuestionario ORL."
       );
       return;
     }
@@ -439,6 +436,7 @@ export function ClinicalScribeApp() {
         body: JSON.stringify({
           transcript: activeConsultation.transcript,
           contextNotes: activeConsultation.contextNotes,
+          completedScales: activeConsultation.completedScales ?? [],
           specialty: DEFAULT_SPECIALTY,
           language: "es",
           templateId: targetTemplate,
@@ -503,6 +501,7 @@ export function ClinicalScribeApp() {
           question,
           transcript: activeConsultation.transcript,
           contextNotes: activeConsultation.contextNotes,
+          completedScales: activeConsultation.completedScales ?? [],
           note: activeConsultation.analysis?.note ?? null,
           comprehend: activeConsultation.analysis?.comprehend ?? null,
           mode,
@@ -991,6 +990,43 @@ export function ClinicalScribeApp() {
                         <span className="underline shrink-0 ml-2">Ver</span>
                       </button>
                     )}
+                    {(activeConsultation.completedScales?.length ?? 0) > 0 && (
+                      <div className="mx-3.5 sm:mx-4 mt-2.5 px-3 py-2 rounded-lg bg-indigo-50/70 border border-indigo-200 space-y-1.5">
+                        <div className="flex items-center justify-between text-[11px] text-indigo-900 font-semibold">
+                          <span className="inline-flex items-center gap-1.5">
+                            <ClipboardCheck className="w-3.5 h-3.5 text-indigo-700" />
+                            Escalas / informes incluidos en Anamnesis y Diagnóstico:
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setActiveView("scales")}
+                            className="underline font-medium text-indigo-700 hover:text-indigo-900"
+                          >
+                            Gestionar
+                          </button>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {(activeConsultation.completedScales ?? []).map((sc) => (
+                            <span
+                              key={sc.id}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-indigo-200 text-[11px] text-slate-800"
+                              title={sc.interpretation}
+                            >
+                              <strong className="text-indigo-800">{sc.acronym}:</strong>{" "}
+                              {sc.scoreDisplay}
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteCompletedScale(sc.id)}
+                                className="ml-0.5 text-slate-400 hover:text-rose-600"
+                                title="Quitar de esta consulta"
+                              >
+                                <X className="w-3 h-3" />
+                              </button>
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                     <textarea
                       value={activeConsultation.transcript}
                       onChange={(e) =>
@@ -1101,7 +1137,11 @@ export function ClinicalScribeApp() {
                 <button
                   type="button"
                   onClick={() => handleAnalyze()}
-                  disabled={isAnalyzing || !activeConsultation.transcript.trim()}
+                  disabled={
+                    isAnalyzing ||
+                    (!activeConsultation.transcript.trim() &&
+                      (activeConsultation.completedScales?.length ?? 0) === 0)
+                  }
                   className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-sm font-semibold shadow-sm transition disabled:opacity-50"
                 >
                   {isAnalyzing ? (

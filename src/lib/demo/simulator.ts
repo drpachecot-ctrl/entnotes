@@ -3,6 +3,7 @@ import type {
   ClinicalNote,
   ClinicalNoteSection,
   ClinicalTask,
+  CompletedScaleRecord,
   ComprehendMedicalResult,
   ConsultationLanguage,
   ICD10Concept,
@@ -567,6 +568,7 @@ function extractSentencesMatching(text: string, regex: RegExp, fallback: string)
 function buildSimulatedOrlNote(params: {
   transcript: string;
   contextNotes: string;
+  completedScales?: CompletedScaleRecord[];
   templateId: NoteTemplateId;
   comprehend: ComprehendMedicalResult;
   matchedConditions: Array<{ rule: ConditionRule; negated: boolean }>;
@@ -648,13 +650,31 @@ function buildSimulatedOrlNote(params: {
     "- Seguimiento clínico ORL según evolución."
   );
 
+  const scalesList = params.completedScales ?? [];
+  const scalesAnamnesisBlock =
+    scalesList.length > 0
+      ? `\n\nCuestionarios y escalas aplicadas en consulta:\n${scalesList
+          .map(
+            (s) =>
+              `- ${s.acronym} (${s.title}): ${s.scoreDisplay} — ${s.interpretation}`
+          )
+          .join("\n")}`
+      : "";
+
+  const scalesDiagnosisHint =
+    scalesList.length > 0
+      ? `\n\nCorrelación con cuestionarios y escalas:\n${scalesList
+          .map((s) => `- ${s.acronym}: ${s.scoreDisplay} (${s.interpretation})`)
+          .join("\n")}`
+      : "";
+
   const sections: ClinicalNoteSection[] = template.sectionTitles.map(
     (title, idx) => {
       if (idx === 0) {
         return {
           id: `sec-${idx + 1}`,
           title,
-          content: `${symptomsBlock}${negatedLine ? `\n${negatedLine}` : ""}\n\nResumen referido:\n${extractSentencesMatching(
+          content: `${symptomsBlock}${negatedLine ? `\n${negatedLine}` : ""}${scalesAnamnesisBlock}\n\nResumen referido:\n${extractSentencesMatching(
             params.transcript,
             /(hace|sigo|ronc|toso|tose|disf[oó]n|obstruc|otitis|dolor|comidas|mamadera|oper|cirug)/i,
             "- Ver transcripción completa de la consulta."
@@ -682,7 +702,7 @@ function buildSimulatedOrlNote(params: {
         return {
           id: `sec-${idx + 1}`,
           title,
-          content: `${diagBullets}\n\nEstudios / procedimientos vinculados:\n${procsBullets}`,
+          content: `${diagBullets}${scalesDiagnosisHint}\n\nEstudios / procedimientos vinculados:\n${procsBullets}`,
         };
       }
       return {
@@ -743,13 +763,17 @@ function buildSimulatedOrlNote(params: {
 export function runDemoAnalysisPipeline(params: {
   transcript: string;
   contextNotes?: string;
+  completedScales?: CompletedScaleRecord[];
   specialty?: string;
   language: ConsultationLanguage;
   templateId: NoteTemplateId;
   includeOntologies?: boolean;
   detectPhi?: boolean;
 }): AnalysisResponse {
-  const combined = `${params.contextNotes ?? ""}\n${params.transcript}`;
+  const scalesText = (params.completedScales ?? [])
+    .map((s) => `${s.acronym} ${s.scoreDisplay} ${s.interpretation}`)
+    .join("\n");
+  const combined = `${params.contextNotes ?? ""}\n${scalesText}\n${params.transcript}`;
 
   const matchedConditions: Array<{ rule: ConditionRule; negated: boolean }> = [];
   const entities: MedicalEntity[] = [];
@@ -920,6 +944,7 @@ export function runDemoAnalysisPipeline(params: {
   const note = buildSimulatedOrlNote({
     transcript: params.transcript,
     contextNotes: params.contextNotes ?? "",
+    completedScales: params.completedScales ?? [],
     templateId: params.templateId,
     comprehend,
     matchedConditions,

@@ -5,6 +5,7 @@ import {
 import type {
   ClinicalNote,
   ClinicalTask,
+  CompletedScaleRecord,
   ComprehendMedicalResult,
   ConsultationLanguage,
   NoteTemplateId,
@@ -52,6 +53,7 @@ function sanitizePlainClinicalText(text: string): string {
 export async function generateClinicalNoteWithBedrock(params: {
   transcript: string;
   contextNotes?: string;
+  completedScales?: CompletedScaleRecord[];
   specialty?: string;
   language?: ConsultationLanguage;
   templateId: NoteTemplateId;
@@ -100,12 +102,15 @@ export async function generateClinicalNoteWithBedrock(params: {
 Tu tarea es redactar una nota clínica precisa, estructurada y lista para historia clínica en español, basándote EXCLUSIVAMENTE en:
 1. La HISTORIA PREVIA pegada por el médico (antecedentes, cirugías previas, estudios anteriores, medicación habitual).
 2. La TRANSCRIPCIÓN de la consulta de hoy (que puede provenir de dictado de voz en vivo).
-3. Las entidades y códigos clínicos extraídos por Amazon Comprehend Medical.
+3. Los CUESTIONARIOS, ESCALAS E INFORMES realizados en la consulta de hoy (Epworth/ESS, PSQ, STOP-BANG, SNOT-22, NOSE, VHI-10, RSI, Pedi-EAT-10, NFL, FEES).
+4. Las entidades y códigos clínicos extraídos por Amazon Comprehend Medical (cuando estén disponibles).
 
 Reglas clínicas estrictas:
 - Usa la HISTORIA PREVIA como contexto para desambiguar y corregir términos técnicos ORL mal captados por el reconocimiento de voz (ej. lateralidad OD/OI, nombres de cirugías, fármacos o estudios previos como FEES, NFL, TC SPN, Brodsky).
 - Distingue claramente los antecedentes/hallazgos de la HISTORIA PREVIA respecto a los hallazgos y decisiones de la CONSULTA DE HOY, reflejando la evolución clínica.
-- NO inventes hallazgos de otoscopía, rinoscopía, NFL, FEES ni dosis que no figuren en la consulta o la historia previa.
+- ANAMNESIS CON ESCALAS (OBLIGATORIO): Si hay cuestionarios o escalas adjuntas (Epworth/ESS, PSQ, STOP-BANG, SNOT-22, NOSE, VHI-10, RSI, Pedi-EAT-10), DEBES incorporar explícitamente sus resultados (nombre de la escala, puntaje exacto, subescalas relevantes e interpretación) dentro de la sección de Anamnesis / Motivo de Consulta y Enfermedad Actual. Si hay informes endoscópicos (NFL o FEES), integra sus hallazgos en Examen Físico / Estudios.
+- HIPÓTESIS DIAGNÓSTICA INTEGRADA (OBLIGATORIO): DEBES tomar en cuenta activamente los puntajes de las escalas y cuestionarios junto con la entrevista y el examen físico al formular la Impresión / Hipótesis Diagnóstica y justificar la conducta terapéutica (por ejemplo: PSQ >= 0.33 apoya sospecha de SAHOS pediátrico; ESS >= 13 o STOP-BANG >= 5 apoya SAHOS adulto; SNOT-22 > 50 o NOSE >= 55 cuantifica severidad nasosinusal; VHI-10 > 11 y RSI > 13 orientan a disfonía significativa y reflujo faringolaríngeo; Pedi-EAT-10 >= 4 y FEES PAS/Murray orientan a disfagia orofaríngea y riesgo de aspiración).
+- NO inventes hallazgos de otoscopía, rinoscopía, NFL, FEES ni dosis que no figuren en la consulta, las escalas o la historia previa.
 - Respeta rigurosamente las negaciones (ej. "niega fiebre", "sin epistaxis", "sin aspiración con néctar").
 - Incorpora los códigos ICD-10-CM relevantes cuando correspondan al diagnóstico.
 - Redacta el texto en español plano y limpio: NO uses asteriscos (**), hashtags (#) ni emojis dentro de los campos de texto.
@@ -135,9 +140,15 @@ ${
     ? `--- HISTORIA PREVIA DEL PACIENTE (USAR COMO CONTEXTO PARA INTERPRETAR LA TRANSCRIPCIÓN Y EVOLUCIÓN) ---\n${params.contextNotes.trim()}\n\n`
     : ""
 }--- TRANSCRIPCIÓN DE LA CONSULTA DE HOY ---
-${params.transcript}
+${params.transcript || "(Sin transcripción de voz; basar en las escalas/cuestionarios e historia previa)"}
 
 ${
+  params.completedScales && params.completedScales.length > 0
+    ? `--- CUESTIONARIOS, ESCALAS E INFORMES DE ESTA CONSULTA (INCLUIR EN ANAMNESIS Y USAR EN HIPÓTESIS DIAGNÓSTICA) ---\n${params.completedScales
+        .map((s) => s.summaryText || `${s.acronym} (${s.title}): ${s.scoreDisplay} — ${s.interpretation}`)
+        .join("\n\n")}\n\n`
+    : ""
+}${
   params.comprehend.entities.length > 0
     ? `--- ENTIDADES Y CÓDIGOS DE AMAZON COMPREHEND MEDICAL ---\n${JSON.stringify(entitySummary, null, 2)}`
     : `--- MODO RÁPIDO (SIN COMPREHEND MEDICAL) ---\nRedacta la nota clínica directamente a partir de la transcripción y la Historia Previa, sin inventar códigos ICD-10 ni datos que no estén presentes.`
@@ -200,6 +211,7 @@ export async function askClinicalAssistantWithBedrock(params: {
   question: string;
   transcript: string;
   contextNotes?: string;
+  completedScales?: CompletedScaleRecord[];
   note?: ClinicalNote | null;
   comprehend?: ComprehendMedicalResult | null;
 }): Promise<string> {
@@ -224,6 +236,12 @@ REGLAS ESTRICTAS DE FORMATO (OBLIGATORIAS):
 ${params.transcript}
 
 ${
+  params.completedScales && params.completedScales.length > 0
+    ? `--- CUESTIONARIOS, ESCALAS E INFORMES DE HOY ---\n${params.completedScales
+        .map((s) => s.summaryText || `${s.acronym}: ${s.scoreDisplay} — ${s.interpretation}`)
+        .join("\n\n")}\n\n`
+    : ""
+}${
   params.note
     ? `--- NOTA CLÍNICA ACTUAL (${params.note.templateLabel}) ---\n${params.note.sections
         .map((s) => `## ${s.title}\n${s.content}`)
