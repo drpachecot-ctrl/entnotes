@@ -13,6 +13,7 @@ import {
   BedrockRuntimeClient,
   ConverseCommand,
 } from "@aws-sdk/client-bedrock-runtime";
+import { DynamoDBClient, DescribeTableCommand } from "@aws-sdk/client-dynamodb";
 import { getAwsClientOptions, getAwsRuntimeConfig } from "@/lib/aws/config";
 
 interface ServiceTestResult {
@@ -25,6 +26,7 @@ interface ServiceTestResult {
 export async function POST() {
   const auth = await requireApiAuth();
   if (auth.errorResponse) return auth.errorResponse;
+
   const cfg = getAwsRuntimeConfig();
 
   if (!cfg.hasCredentials) {
@@ -32,7 +34,7 @@ export async function POST() {
       {
         ok: false,
         error:
-          "No se detectaron AWS_ACCESS_KEY_ID ni AWS_SECRET_ACCESS_KEY en .env.local. Guárdalas y reinicia el servidor.",
+          "No se detectaron credenciales AWS. Configúralas en AWS Amplify o .env.local.",
         results: [],
       },
       { status: 400 }
@@ -112,10 +114,10 @@ export async function POST() {
         messages: [
           {
             role: "user",
-            content: [{ text: "Responde únicamente con: OK ORL" }],
+            content: [{ text: "Responde únicamente con la palabra: OK" }],
           },
         ],
-        inferenceConfig: { maxTokens: 20, temperature: 0 },
+        inferenceConfig: { maxTokens: 15, temperature: 0 },
       })
     );
     const text =
@@ -136,6 +138,59 @@ export async function POST() {
       durationMs: Date.now() - t2,
       detail: err instanceof Error ? err.message : String(err),
     });
+  }
+
+  // 4. Amazon DynamoDB (si está configurada la tabla)
+  if (cfg.hasDynamoDb) {
+    const t3 = Date.now();
+    try {
+      const db = new DynamoDBClient(clientOpts);
+      const res = await db.send(
+        new DescribeTableCommand({ TableName: cfg.dynamoDbTable })
+      );
+      results.push({
+        service: `Amazon DynamoDB (${cfg.dynamoDbTable})`,
+        ok: true,
+        durationMs: Date.now() - t3,
+        detail: `Tabla activa (${res.Table?.TableStatus || "ACTIVE"})`,
+      });
+    } catch (err) {
+      results.push({
+        service: `Amazon DynamoDB (${cfg.dynamoDbTable})`,
+        ok: false,
+        durationMs: Date.now() - t3,
+        detail: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+
+  // 5. Deepgram Nova-3 (si está configurada la API key)
+  const dgKey =
+    process.env.ENTNOTES_DEEPGRAM_API_KEY?.trim() ||
+    process.env.DEEPGRAM_API_KEY?.trim();
+  if (dgKey) {
+    const t4 = Date.now();
+    try {
+      const dgRes = await fetch("https://api.deepgram.com/v1/projects", {
+        headers: { Authorization: `Token ${dgKey}` },
+      });
+      if (!dgRes.ok) {
+        throw new Error(`HTTP ${dgRes.status}`);
+      }
+      results.push({
+        service: "Deepgram Nova-3 (Voz en vivo)",
+        ok: true,
+        durationMs: Date.now() - t4,
+        detail: "API key válida y lista para streaming en español",
+      });
+    } catch (err) {
+      results.push({
+        service: "Deepgram Nova-3 (Voz en vivo)",
+        ok: false,
+        durationMs: Date.now() - t4,
+        detail: err instanceof Error ? err.message : String(err),
+      });
+    }
   }
 
   return NextResponse.json({

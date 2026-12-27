@@ -12,6 +12,8 @@ import {
   Loader2,
   Zap,
   XCircle,
+  ChevronDown,
+  ChevronUp,
 } from "lucide-react";
 import type { AwsStatusResponse } from "@/types/clinical";
 
@@ -47,7 +49,8 @@ const IAM_POLICY_SNIPPET = `{
         "dynamodb:GetItem",
         "dynamodb:PutItem",
         "dynamodb:Query",
-        "dynamodb:DeleteItem"
+        "dynamodb:DeleteItem",
+        "dynamodb:DescribeTable"
       ],
       "Resource": "*"
     }
@@ -59,8 +62,11 @@ export function AwsSetupModal({ open, onClose, status }: AwsSetupModalProps) {
   const [testing, setTesting] = useState(false);
   const [testResults, setTestResults] = useState<TestServiceItem[] | null>(null);
   const [testError, setTestError] = useState<string | null>(null);
+  const [showAdvanced, setShowAdvanced] = useState(false);
 
   if (!open) return null;
+
+  const isConfigured = Boolean(status?.configured);
 
   const handleCopyPolicy = async () => {
     await navigator.clipboard.writeText(IAM_POLICY_SNIPPET);
@@ -91,51 +97,48 @@ export function AwsSetupModal({ open, onClose, status }: AwsSetupModalProps) {
 
   const serviceRows = [
     {
-      name: "Amazon Comprehend Medical",
-      desc: "DetectEntitiesV2, InferICD10CM, InferRxNorm, InferSNOMEDCT y DetectPHI",
-      active: Boolean(status?.services?.comprehendMedical),
-    },
-    {
-      name: "Amazon Translate (ES → EN)",
-      desc: "Traduce automáticamente consultas ORL en español al inglés para Comprehend Medical",
-      active: Boolean(status?.services?.translate),
-    },
-    {
-      name: "Amazon Bedrock",
-      desc: `Redacción de notas ORL y Asistente AI (${status?.bedrockModelId || "Amazon Nova Pro"})`,
+      name: "Amazon Bedrock (Redacción ORL)",
+      desc: status?.bedrockModelId || "us.anthropic.claude-sonnet-4-6",
       active: Boolean(status?.services?.bedrock),
     },
     {
-      name: "Voz en Vivo — Deepgram Nova-3",
+      name: "Amazon Comprehend Medical + Translate",
+      desc: "Entidades médicas, ICD-10-CM, RxNorm, SNOMED CT y DetectPHI",
+      active: Boolean(status?.services?.comprehendMedical),
+    },
+    {
+      name: "Voz en Vivo — Deepgram Nova-3 / AWS Transcribe",
       desc: status?.services?.deepgram
-        ? "Conectado (ENTNOTES_DEEPGRAM_API_KEY) — captura PCM 16kHz en tiempo real"
-        : "Agrega ENTNOTES_DEEPGRAM_API_KEY en Amplify para dictado continuo tipo Heidi",
-      active: Boolean(status?.services?.deepgram),
+        ? "Deepgram Nova-3 activo (streaming PCM 16 kHz)"
+        : "Amazon Transcribe Streaming (streaming PCM 16 kHz)",
+      active: Boolean(status?.services?.deepgram || status?.configured),
     },
     {
       name: "Amazon DynamoDB (Sincronización Nube)",
       desc: status?.dynamoDbTable
         ? `Tabla activa: ${status.dynamoDbTable}`
-        : "Sincroniza consultas y escalas entre tu PC y celular (ENTNOTES_DYNAMODB_TABLE)",
+        : "Guardado local en el navegador",
       active: Boolean(status?.services?.dynamodb),
     },
   ];
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
-      <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-2xl w-full max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 sticky top-0 bg-white z-10">
+      <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-xl w-full max-h-[90vh] overflow-y-auto">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 sticky top-0 bg-white z-10">
           <div className="flex items-center gap-2.5">
             <div className="p-2 rounded-xl bg-teal-50 text-teal-700">
               <Cloud className="w-5 h-5" />
             </div>
             <div>
               <h2 className="text-base font-semibold text-slate-900">
-                Conexión con Amazon Comprehend Medical & AWS
+                Estado de Conexión — ENTNotes Cloud
               </h2>
               <p className="text-xs text-slate-500">
-                Región activa:{" "}
-                <span className="font-mono">{status?.region || "us-east-1"}</span>
+                Región AWS:{" "}
+                <span className="font-mono font-semibold text-slate-700">
+                  {status?.region || "us-east-2"}
+                </span>
               </p>
             </div>
           </div>
@@ -148,138 +151,131 @@ export function AwsSetupModal({ open, onClose, status }: AwsSetupModalProps) {
           </button>
         </div>
 
-        <div className="p-6 space-y-5">
-          {/* Status + Live test button */}
-          <div>
-            <div className="flex items-center justify-between mb-3 gap-2">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                Estado en .env.local
-              </h3>
-              <button
-                type="button"
-                onClick={handleTestConnection}
-                disabled={testing}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold transition disabled:opacity-50"
-              >
-                {testing ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <Zap className="w-3.5 h-3.5" />
-                )}
-                {testing ? "Probando AWS..." : "Probar conexión AWS ahora"}
-              </button>
-            </div>
+        <div className="p-5 space-y-4">
+          {/* Primary Live Test CTA */}
+          <button
+            type="button"
+            onClick={handleTestConnection}
+            disabled={testing}
+            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-sm font-semibold shadow-sm transition disabled:opacity-50"
+          >
+            {testing ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <Zap className="w-4 h-4" />
+            )}
+            {testing
+              ? "Probando servicios en vivo..."
+              : "Probar conexión AWS ahora"}
+          </button>
 
+          {testError && (
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800">
+              {testError}
+            </div>
+          )}
+
+          {testResults && (
             <div className="space-y-2">
-              {serviceRows.map((svc) => (
+              {testResults.map((r) => (
                 <div
-                  key={svc.name}
-                  className="flex items-start justify-between gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50/70"
+                  key={r.service}
+                  className={`p-3 rounded-xl border text-xs flex items-start gap-2.5 ${
+                    r.ok
+                      ? "bg-emerald-50/70 border-emerald-200 text-emerald-900"
+                      : "bg-rose-50/70 border-rose-200 text-rose-900"
+                  }`}
                 >
-                  <div>
-                    <div className="text-sm font-medium text-slate-800">
-                      {svc.name}
-                    </div>
-                    <div className="text-xs text-slate-500 mt-0.5">
-                      {svc.desc}
-                    </div>
-                  </div>
-                  {svc.active ? (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      Credenciales OK
-                    </span>
+                  {r.ok ? (
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
                   ) : (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-amber-50 text-amber-700 border border-amber-200 shrink-0">
-                      <AlertCircle className="w-3.5 h-3.5" />
-                      Sin claves
-                    </span>
+                    <XCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
                   )}
+                  <div className="min-w-0">
+                    <div className="font-semibold">
+                      {r.service} · {r.durationMs} ms
+                    </div>
+                    <div className="mt-0.5 break-words">{r.detail}</div>
+                  </div>
                 </div>
               ))}
             </div>
+          )}
 
-            {testError && (
-              <div className="mt-3 p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800">
-                {testError}
-              </div>
-            )}
-
-            {testResults && (
-              <div className="mt-3 space-y-2">
-                {testResults.map((r) => (
-                  <div
-                    key={r.service}
-                    className={`p-3 rounded-xl border text-xs flex items-start gap-2.5 ${
-                      r.ok
-                        ? "bg-emerald-50/70 border-emerald-200 text-emerald-900"
-                        : "bg-rose-50/70 border-rose-200 text-rose-900"
-                    }`}
-                  >
-                    {r.ok ? (
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                    ) : (
-                      <XCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                    )}
-                    <div className="min-w-0">
-                      <div className="font-semibold">
-                        {r.service} · {r.durationMs} ms
-                      </div>
-                      <div className="mt-0.5 break-words">{r.detail}</div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Setup steps */}
-          <div className="rounded-xl border border-teal-200 bg-teal-50/50 p-4 space-y-2">
-            <div className="flex items-center gap-2 text-sm font-semibold text-teal-900">
-              <ShieldCheck className="w-4 h-4 text-teal-700" />
-              Pasos para activar AWS Live
-            </div>
-            <ol className="text-xs text-teal-900/90 space-y-1.5 list-decimal list-inside leading-relaxed">
-              <li>
-                En la consola de AWS, entra a <strong>IAM → Usuarios → Crear usuario</strong> (ej. <code className="px-1 py-0.5 bg-white rounded border border-teal-200">clinica-scribe-orl</code>).
-              </li>
-              <li>
-                Adjunta una política inline con el JSON de abajo (solo permisos de Comprehend Medical, Translate y Bedrock).
-              </li>
-              <li>
-                Crea un par de <strong>Access Keys</strong> (Application running outside AWS) y pégalas en{" "}
-                <code className="px-1 py-0.5 bg-white rounded border border-teal-200">.env.local</code>.
-              </li>
-              <li>
-                Reinicia el servidor local y pulsa <strong>Probar conexión AWS ahora</strong> arriba.
-              </li>
-            </ol>
-          </div>
-
-          {/* IAM Policy */}
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                Política IAM mínima recomendada
-              </h3>
-              <button
-                onClick={handleCopyPolicy}
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-teal-700 hover:text-teal-800"
+          {/* Compact Services List */}
+          <div className="space-y-2">
+            {serviceRows.map((svc) => (
+              <div
+                key={svc.name}
+                className="flex items-start justify-between gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50/70"
               >
-                {copiedPolicy ? (
-                  <>
-                    <Check className="w-3.5 h-3.5" /> Copiado
-                  </>
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-slate-800">
+                    {svc.name}
+                  </div>
+                  <div className="text-[11px] text-slate-500 mt-0.5 truncate">
+                    {svc.desc}
+                  </div>
+                </div>
+                {svc.active ? (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+                    <CheckCircle2 className="w-3 h-3" />
+                    Activo
+                  </span>
                 ) : (
-                  <>
-                    <Copy className="w-3.5 h-3.5" /> Copiar JSON
-                  </>
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-50 text-amber-700 border border-amber-200 shrink-0">
+                    <AlertCircle className="w-3 h-3" />
+                    Pendiente
+                  </span>
                 )}
-              </button>
-            </div>
-            <pre className="text-[11px] font-mono bg-slate-900 text-slate-100 p-4 rounded-xl overflow-x-auto leading-relaxed">
-              {IAM_POLICY_SNIPPET}
-            </pre>
+              </div>
+            ))}
+          </div>
+
+          {/* Collapsible Advanced IAM Guide (hidden by default when already configured) */}
+          <div className="rounded-xl border border-slate-200 overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setShowAdvanced((v) => !v)}
+              className="w-full px-4 py-2.5 bg-slate-50 hover:bg-slate-100/80 flex items-center justify-between text-xs font-semibold text-slate-600 transition"
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <ShieldCheck className="w-4 h-4 text-teal-700" />
+                Configuración técnica y Política IAM
+              </span>
+              {showAdvanced || !isConfigured ? (
+                <ChevronUp className="w-4 h-4 text-slate-400" />
+              ) : (
+                <ChevronDown className="w-4 h-4 text-slate-400" />
+              )}
+            </button>
+
+            {(showAdvanced || !isConfigured) && (
+              <div className="p-4 space-y-3 border-t border-slate-200 bg-white">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                    Política IAM recomendada
+                  </span>
+                  <button
+                    onClick={handleCopyPolicy}
+                    className="inline-flex items-center gap-1 text-xs font-medium text-teal-700 hover:text-teal-800"
+                  >
+                    {copiedPolicy ? (
+                      <>
+                        <Check className="w-3.5 h-3.5" /> Copiado
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" /> Copiar JSON
+                      </>
+                    )}
+                  </button>
+                </div>
+                <pre className="text-[11px] font-mono bg-slate-900 text-slate-100 p-3.5 rounded-xl overflow-x-auto leading-relaxed">
+                  {IAM_POLICY_SNIPPET}
+                </pre>
+              </div>
+            )}
           </div>
         </div>
       </div>
