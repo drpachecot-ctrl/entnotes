@@ -15,8 +15,7 @@ function getDeepgramApiKey(): string {
   );
 }
 
-async function mintDeepgramSession(apiKey: string) {
-  // Intentar emitir un JWT temporal (30s) para no exponer la API Key maestra al navegador
+async function mintDeepgramSession(apiKey: string, mode: "container" | "pcm16") {
   let authScheme: "bearer" | "token" = "token";
   let token = apiKey;
 
@@ -37,24 +36,33 @@ async function mintDeepgramSession(apiKey: string) {
       }
     }
   } catch {
-    // Fallback limpio a subprotocolo ["token", apiKey] si el endpoint grant no responde
+    // Fallback limpio a ["token", apiKey]
   }
 
-  const query = new URLSearchParams({
+  const params: Record<string, string> = {
     model: "nova-3",
     language: "es",
-    encoding: "linear16",
-    sample_rate: "16000",
-    channels: "1",
     smart_format: "true",
     punctuate: "true",
     diarize: "true",
     interim_results: "true",
-    endpointing: "400",
-  });
+    endpointing: "500",
+    utterance_end_ms: "1500",
+  };
+
+  // Si el navegador envía PCM crudo (Safari iOS), especificar encoding y sample_rate.
+  // Si envía WebM/Opus desde MediaRecorder (Chrome/Edge/Firefox), Deepgram detecta el contenedor automáticamente.
+  if (mode === "pcm16") {
+    params.encoding = "linear16";
+    params.sample_rate = "16000";
+    params.channels = "1";
+  }
+
+  const query = new URLSearchParams(params);
 
   return {
     provider: "deepgram" as const,
+    audioMode: mode,
     url: `wss://api.deepgram.com/v1/listen?${query.toString()}`,
     authScheme,
     token,
@@ -67,14 +75,32 @@ export async function POST(request: Request) {
   const auth = await requireApiAuth();
   if (auth.errorResponse) return auth.errorResponse;
 
+  let languageCode = "es-US";
+  let preferredAudioMode: "container" | "pcm16" = "container";
+
+  try {
+    const body = (await request.json().catch(() => ({}))) as {
+      languageCode?: string;
+      audioMode?: "container" | "pcm16";
+    };
+    if (body.languageCode === "es-ES" || body.languageCode === "es-US") {
+      languageCode = body.languageCode;
+    }
+    if (body.audioMode === "pcm16" || body.audioMode === "container") {
+      preferredAudioMode = body.audioMode;
+    }
+  } catch {
+    // defaults
+  }
+
   // 1. Prioridad: Deepgram Nova-3 Streaming si ENTNOTES_DEEPGRAM_API_KEY está configurada
   const deepgramKey = getDeepgramApiKey();
   if (deepgramKey) {
-    const session = await mintDeepgramSession(deepgramKey);
+    const session = await mintDeepgramSession(deepgramKey, preferredAudioMode);
     return NextResponse.json(session);
   }
 
-  // 2. Respaldo: Amazon Transcribe Streaming (SigV4 presigned WebSocket)
+  // 2. Respaldo: Amazon Transcribe Streaming (SigV4 presigned WebSocket PCM 16kHz)
   const cfg = getAwsRuntimeConfig();
   if (!cfg.hasCredentials || !cfg.credentials) {
     return NextResponse.json(
@@ -84,18 +110,6 @@ export async function POST(request: Request) {
       },
       { status: 400 }
     );
-  }
-
-  let languageCode = "es-US";
-  try {
-    const body = (await request.json().catch(() => ({}))) as {
-      languageCode?: string;
-    };
-    if (body.languageCode === "es-ES" || body.languageCode === "es-US") {
-      languageCode = body.languageCode;
-    }
-  } catch {
-    // default es-US
   }
 
   const region = cfg.region;
@@ -141,6 +155,7 @@ export async function POST(request: Request) {
 
   return NextResponse.json({
     provider: "aws_transcribe" as const,
+    audioMode: "pcm16" as const,
     url: wsUrl,
     region,
     languageCode,

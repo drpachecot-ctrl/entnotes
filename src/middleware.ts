@@ -11,6 +11,7 @@ const PUBLIC_PATHS = [
   "/api/auth/logout",
   "/api/auth/session",
   "/manifest.webmanifest",
+  "/pcm-worklet.js",
   "/entnotes-logo.png",
   "/entnotes-wordmark.png",
   "/icon-192.png",
