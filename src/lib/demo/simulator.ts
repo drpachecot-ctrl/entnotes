@@ -596,12 +596,9 @@ function buildSimulatedOrlNote(params: {
   const diagBullets =
     positiveDiagnoses.length > 0
       ? positiveDiagnoses
-          .map(
-            (d) =>
-              `- ${d.rule.es} — ICD-10-CM: ${d.rule.icd10Code} (${d.rule.icd10Desc})`
-          )
+          .map((d, i) => `${i + 1}. ${d.rule.es} (${d.rule.icd10Code})`)
           .join("\n")
-      : "- Cuadro ORL en estudio; completar diagnóstico principal.";
+      : "1. Cuadro ORL en estudio";
 
   const primaryDiagShort =
     positiveDiagnoses.map((d) => `${d.rule.es} (${d.rule.icd10Code})`).join(", ") ||
@@ -706,7 +703,7 @@ function buildSimulatedOrlNote(params: {
         return {
           id: `sec-${idx + 1}`,
           title,
-          content: `${diagBullets}${scalesDiagnosisHint}\n\nEstudios / procedimientos vinculados:\n${procsBullets}`,
+          content: diagBullets,
         };
       }
       return {
